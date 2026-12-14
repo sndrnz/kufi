@@ -7,7 +7,7 @@
 	<key>CFBundleDisplayName</key>
 	<string>Kufi</string>
 	<key>CFBundleIdentifier</key>
-	<string>dev.kufi.Kufi</string>
+	<string>dev.sndrnz.Kufi</string>
 	<key>CFBundleExecutable</key>
 	<string>Kufi</string>
 	<key>CFBundleIconFile</key>
@@ -32,7 +32,7 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>dev.kufi.Kufi</string>
+			<string>dev.sndrnz.Kufi</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>kufi</string>
