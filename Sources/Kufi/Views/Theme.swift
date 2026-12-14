@@ -1,0 +1,275 @@
+import AppKit
+import KufiCore
+import SwiftUI
+
+// MARK: - Colors
+
+extension Color {
+    static let coffee = Color(red: 0.55, green: 0.33, blue: 0.20)
+    static let latte = Color(red: 0.87, green: 0.63, blue: 0.40)
+}
+
+extension LinearGradient {
+    static let coffee = LinearGradient(colors: [.latte, .coffee], startPoint: .topLeading, endPoint: .bottomTrailing)
+}
+
+// MARK: - Badges
+
+/// A round, gradient-filled SF Symbol used on popups and in the activity list.
+struct Badge {
+    let symbol: String
+    let colors: [Color]
+
+    var gradient: LinearGradient {
+        LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    static let coffee = Badge(symbol: "cup.and.heat.waves.fill", colors: [.latte, .coffee])
+    static let sent = Badge(symbol: "paperplane.fill", colors: [.latte, .coffee])
+    static let waiting = Badge(symbol: "hourglass", colors: [.latte, .coffee])
+    static let warning = Badge(symbol: "exclamationmark.triangle.fill", colors: [.orange, .red])
+    static let cancelled = Badge(symbol: "xmark", colors: [Color(white: 0.6), Color(white: 0.4)])
+    static let noAnswer = Badge(symbol: "hourglass.bottomhalf.filled", colors: [Color(white: 0.6), Color(white: 0.4)])
+    static let snoozed = Badge(symbol: "moon.zzz.fill", colors: [.indigo, .purple])
+    static let missed = Badge(symbol: "bell.badge.fill", colors: [.orange, .pink])
+}
+
+struct BadgeView: View {
+    let badge: Badge
+    var size: CGFloat = 72
+    var animate = false
+
+    var body: some View {
+        Image(systemName: badge.symbol)
+            .font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(.white)
+            .symbolEffect(.wiggle, options: .repeat(.periodic(delay: 1.2)), isActive: animate)
+            .frame(width: size, height: size)
+            .background(badge.gradient, in: .circle)
+            .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
+            .shadow(color: (badge.colors.last ?? .black).opacity(0.35), radius: size * 0.14, y: size * 0.06)
+    }
+}
+
+extension CoffeeAnswer {
+    var badge: Badge {
+        switch self {
+        case .onMyWay: Badge(symbol: "figure.walk", colors: [.mint, .green])
+        case .fiveMinutes: Badge(symbol: "clock.fill", colors: [.yellow, .orange])
+        case .cantRightNow: Badge(symbol: "hand.raised.fill", colors: [.pink, .red])
+        case .snoozed: .snoozed
+        case .missed: Badge(symbol: "eye.slash.fill", colors: [Color(white: 0.6), Color(white: 0.4)])
+        }
+    }
+
+    /// How the requester sees the answer.
+    func title(name: String) -> String {
+        switch self {
+        case .onMyWay: "\(name) is on the way!"
+        case .fiveMinutes: "\(name) will be there in 5 min"
+        case .cantRightNow: "\(name) can't right now"
+        case .snoozed: "\(name) is in do-not-disturb mode"
+        case .missed: "\(name) didn't see it"
+        }
+    }
+
+    var subtitle: String? {
+        switch self {
+        case .onMyWay: "See you at the coffee machine ☕"
+        case .fiveMinutes: "Get the cups ready."
+        case .cantRightNow: "Maybe later?"
+        case .snoozed: "Kufi is snoozed on their Mac."
+        case .missed: "Maybe walk over?"
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .onMyWay: "Let's go"
+        case .fiveMinutes: "In 5 min"
+        case .cantRightNow: "Not now"
+        case .snoozed: "Snoozed"
+        case .missed: "Missed"
+        }
+    }
+
+    var isPositive: Bool { self == .onMyWay || self == .fiveMinutes }
+}
+
+// MARK: - Cards
+
+extension EnvironmentValues {
+    /// Debug snapshots can't render glass or materials, so they use a solid card instead.
+    @Entry var opaqueCards = false
+}
+
+private struct CardBackground: ViewModifier {
+    let cornerRadius: CGFloat
+    @Environment(\.opaqueCards) private var opaqueCards
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if opaqueCards {
+            content.background(Color(nsColor: .windowBackgroundColor), in: shape)
+        } else {
+            content.glassEffect(.regular, in: shape)
+        }
+    }
+}
+
+extension View {
+    /// Liquid Glass card.
+    func cardBackground(cornerRadius: CGFloat) -> some View {
+        modifier(CardBackground(cornerRadius: cornerRadius))
+    }
+}
+
+// MARK: - Buttons
+
+/// Capsule buttons for the popups. Custom-drawn so they keep their colors even though
+/// the popup never becomes the active window (system styles look disabled there).
+struct PillButtonStyle: ButtonStyle {
+    var prominent = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        PillButton(configuration: configuration, prominent: prominent)
+    }
+
+    private struct PillButton: View {
+        let configuration: ButtonStyleConfiguration
+        let prominent: Bool
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .labelStyle(.titleAndIcon)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .background {
+                    if prominent {
+                        Capsule().fill(LinearGradient.coffee)
+                            .overlay(Capsule().fill(.white.opacity(hovering ? 0.12 : 0)))
+                    } else {
+                        Capsule().fill(Color.primary.opacity(hovering ? 0.14 : 0.08))
+                    }
+                }
+                .contentShape(.capsule)
+                .scaleEffect(configuration.isPressed ? 0.96 : 1)
+                .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.12), value: hovering)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// Small tinted capsule button (Cancel / Resume in the menu bar panel).
+struct CapsuleButtonStyle: ButtonStyle {
+    var tint: Color = .primary
+
+    func makeBody(configuration: Configuration) -> some View {
+        CapsuleBody(configuration: configuration, tint: tint)
+    }
+
+    private struct CapsuleBody: View {
+        let configuration: ButtonStyleConfiguration
+        let tint: Color
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(tint)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(tint.opacity(hovering ? 0.2 : 0.12)))
+                .contentShape(.capsule)
+                .scaleEffect(configuration.isPressed ? 0.95 : 1)
+                .animation(.easeOut(duration: 0.12), value: hovering)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// Round icon button with a hover highlight (menu bar panel footer).
+struct IconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        IconButton(configuration: configuration)
+    }
+
+    private struct IconButton: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(Color.primary.opacity(hovering ? 0.1 : 0)))
+                .contentShape(.circle)
+                .scaleEffect(configuration.isPressed ? 0.92 : 1)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// Button that only adds a hover highlight and press effect to a custom label.
+struct HoverPressStyle: ButtonStyle {
+    var cornerRadius: CGFloat = 14
+
+    func makeBody(configuration: Configuration) -> some View {
+        HoverPressBody(configuration: configuration, cornerRadius: cornerRadius)
+    }
+
+    private struct HoverPressBody: View {
+        let configuration: ButtonStyleConfiguration
+        let cornerRadius: CGFloat
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(.white.opacity(hovering && isEnabled ? 0.1 : 0))
+                        .allowsHitTesting(false)
+                )
+                .opacity(isEnabled ? 1 : 0.5)
+                .scaleEffect(configuration.isPressed ? 0.98 : 1)
+                .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.12), value: hovering)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+// MARK: - Status
+
+struct StatusPill: View {
+    let state: NtfyClient.State
+
+    var body: some View {
+        let (text, color): (String, Color) = switch state {
+        case .connected: ("Online", .green)
+        case .connecting: ("Connecting", .orange)
+        case .idle: ("Offline", .gray)
+        case .retrying: ("Offline", .red)
+        }
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(text)
+        }
+        .font(.caption.weight(.medium))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(color.opacity(0.15), in: .capsule)
+        .help(helpText)
+    }
+
+    private var helpText: String {
+        if case .retrying(let error) = state { return "Can't reach the server: \(error)" }
+        return ""
+    }
+}
