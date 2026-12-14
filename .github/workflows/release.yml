@@ -1,0 +1,75 @@
+# Push a tag like v0.2.0 to build Kufi, publish a GitHub release with Kufi-0.2.0.zip
+# and update the cask in sndrnz/homebrew-tap.
+#
+# One-time setup: create the public repo sndrnz/homebrew-tap and add a repository
+# secret TAP_GITHUB_TOKEN here (fine-grained token with "Contents: read and write"
+# on sndrnz/homebrew-tap only).
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # build number = commit count
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Test
+        run: swift test
+
+      - name: Build
+        id: build
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          VERSION="$version" ./scripts/build-app.sh
+          zip="build/Kufi-$version.zip"
+          mv build/Kufi.zip "$zip"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "zip=$zip" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(shasum -a 256 "$zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "${{ steps.build.outputs.zip }}" \
+            --title "Kufi ${{ steps.build.outputs.version }}" --generate-notes --verify-tag
+
+      - name: Check out tap
+        uses: actions/checkout@v7
+        with:
+          repository: sndrnz/homebrew-tap
+          token: ${{ secrets.TAP_GITHUB_TOKEN }}
+          path: tap
+
+      - name: Update cask
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+          SHA256: ${{ steps.build.outputs.sha256 }}
+        run: |
+          mkdir -p tap/Casks
+          sed -e "s/@VERSION@/$VERSION/" -e "s/@SHA256@/$SHA256/" \
+            -e '/^# Homebrew cask template/,/^# and publishes/d' \
+            packaging/kufi.rb > tap/Casks/kufi.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/kufi.rb
+          git commit -m "chore(kufi): update to $VERSION"
+          git push

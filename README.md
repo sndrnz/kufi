@@ -14,20 +14,27 @@ Built with SwiftUI (`MenuBarExtra`, `Settings`, `@Observable`) and the macOS 26 
 
 ## Install
 
-Requires macOS 26 (Tahoe) or later and Xcode 26 or later (or at least its command line tools: `xcode-select --install`).
+Requires macOS 26 (Tahoe) or later. Install with [Homebrew](https://brew.sh):
+
+```bash
+brew install sndrnz/tap/kufi
+open -a Kufi
+```
+
+Update with `brew upgrade kufi` (or a plain `brew upgrade`). Homebrew quits Kufi before replacing it, so open it again afterwards. To remove it, run `brew uninstall kufi`, or `brew uninstall --zap kufi` to delete its settings too.
+
+> [!NOTE]
+> **Kufi isn't notarized by Apple.** It's only ad-hoc signed, so Gatekeeper would normally refuse to open it ("Apple could not verify…"). To avoid that, the cask removes the quarantine flag from `/Applications/Kufi.app` after installing (`xattr -dr com.apple.quarantine`). That skips Apple's malware check for this app, so you're trusting this repo and its [release workflow](.github/workflows/release.yml), which builds every release from the tagged source on GitHub Actions. If you'd rather not, build it yourself (see below).
+
+### Build from source
+
+Requires Xcode 26 or later (or at least its command line tools: `xcode-select --install`).
 
 ```bash
 ./scripts/build-app.sh --install   # builds, copies to /Applications and launches
 ```
 
-Without `--install` it only builds `build/Kufi.app` and `build/Kufi.zip`.
-
-### Sending the app to a colleague
-
-Easiest: they clone this repo and run the command above. If you send them `build/Kufi.zip` instead, macOS will refuse to open it at first because the app isn't notarized by Apple. After unzipping and moving it to `/Applications`, either:
-
-- try to open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**, or
-- run `xattr -dr com.apple.quarantine /Applications/Kufi.app`.
+Without `--install` it only builds `build/Kufi.app` and `build/Kufi.zip`. If you send that zip to someone, macOS will refuse to open it at first. After unzipping and moving it to `/Applications`, either try to open it once and click **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/Kufi.app`.
 
 ## Pairing
 
@@ -82,4 +89,15 @@ KUFI_SNAPSHOT_DIR=/tmp/kufi-shots swift run Kufi
 - `Sources/Kufi/Views`: SwiftUI views (menu bar panel, popups, settings, theme)
 - `Sources/Kufi/FloatingPanel.swift`: the one AppKit piece; SwiftUI can't create a window that floats over full-screen apps without stealing focus
 - `scripts/build-app.sh`: universal (Apple silicon + Intel) `.app` bundle, ad-hoc signed
+- `packaging/kufi.rb`: Homebrew cask template, published to [sndrnz/homebrew-tap](https://github.com/sndrnz/homebrew-tap) on release
 - `assets/Kufi.icon`: app icon (Icon Composer); `Kufi.icns`/`Kufi.png` are prebuilt exports
+
+### Releasing
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+The [release workflow](.github/workflows/release.yml) runs the tests, builds `Kufi-0.2.0.zip` with that version in `Info.plist`, publishes it as a GitHub release and updates `Casks/kufi.rb` in the tap. Users get it with their next `brew upgrade`.
+
+It needs a repository secret `TAP_GITHUB_TOKEN`: a fine-grained token with **Contents: read and write** on `sndrnz/homebrew-tap` only.
