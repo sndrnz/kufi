@@ -20,6 +20,9 @@ concurrency:
 jobs:
   release:
     runs-on: macos-26
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,6 +47,20 @@ jobs:
           echo "zip=$zip" >> "$GITHUB_OUTPUT"
           echo "sha256=$(shasum -a 256 "$zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
+      # Before publishing anything, so a broken template never reaches the tap.
+      - name: Render and check cask
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+          SHA256: ${{ steps.build.outputs.sha256 }}
+        run: |
+          packaging/render-cask.sh "$VERSION" "$SHA256" > build/kufi.rb
+          # brew style only applies the cask rules to casks inside a tap.
+          brew tap-new --no-git kufi/check
+          mkdir -p "$(brew --repo kufi/check)/Casks"
+          cp build/kufi.rb "$(brew --repo kufi/check)/Casks/kufi.rb"
+          brew trust --cask kufi/check/kufi
+          brew style --cask kufi/check/kufi
+
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,12 +78,9 @@ jobs:
       - name: Update cask
         env:
           VERSION: ${{ steps.build.outputs.version }}
-          SHA256: ${{ steps.build.outputs.sha256 }}
         run: |
           mkdir -p tap/Casks
-          sed -e "s/@VERSION@/$VERSION/" -e "s/@SHA256@/$SHA256/" \
-            -e '/^# Homebrew cask template/,/^# and publishes/d' \
-            packaging/kufi.rb > tap/Casks/kufi.rb
+          cp build/kufi.rb tap/Casks/kufi.rb
           cd tap
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

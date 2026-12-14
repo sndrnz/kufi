@@ -89,7 +89,7 @@ KUFI_SNAPSHOT_DIR=/tmp/kufi-shots swift run Kufi
 - `Sources/Kufi/Views`: SwiftUI views (menu bar panel, popups, settings, theme)
 - `Sources/Kufi/FloatingPanel.swift`: the one AppKit piece; SwiftUI can't create a window that floats over full-screen apps without stealing focus
 - `scripts/build-app.sh`: universal (Apple silicon + Intel) `.app` bundle, ad-hoc signed
-- `packaging/kufi.rb`: Homebrew cask template, published to [sndrnz/homebrew-tap](https://github.com/sndrnz/homebrew-tap) on release
+- `packaging/kufi.rb`: Homebrew cask template, rendered by `packaging/render-cask.sh` and published to [sndrnz/homebrew-tap](https://github.com/sndrnz/homebrew-tap) on release. Change the cask here, not in the tap: each release overwrites the tap's copy.
 - `assets/Kufi.icon`: app icon (Icon Composer); `Kufi.icns`/`Kufi.png` are prebuilt exports
 
 ### Releasing
@@ -98,6 +98,6 @@ KUFI_SNAPSHOT_DIR=/tmp/kufi-shots swift run Kufi
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-The [release workflow](.github/workflows/release.yml) runs the tests, builds `Kufi-0.2.0.zip` with that version in `Info.plist`, publishes it as a GitHub release and updates `Casks/kufi.rb` in the tap. Users get it with their next `brew upgrade`.
+The [release workflow](.github/workflows/release.yml) runs the tests, builds `Kufi-0.2.0.zip` with that version in `Info.plist`, renders the cask and checks it with `brew style`, then publishes the GitHub release and updates `Casks/kufi.rb` in the tap. If the check fails, nothing is published. Users get it with their next `brew upgrade`.
 
 It needs a repository secret `TAP_GITHUB_TOKEN`: a fine-grained token with **Contents: read and write** on `sndrnz/homebrew-tap` only.

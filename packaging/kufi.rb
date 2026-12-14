@@ -1,5 +1,6 @@
-# Homebrew cask template. The release workflow fills in @VERSION@ and @SHA256@
-# and publishes the result as Casks/kufi.rb in https://github.com/sndrnz/homebrew-tap.
+# Homebrew cask template. On release, render-cask.sh fills in @VERSION@ and @SHA256@
+# and the workflow publishes the result as Casks/kufi.rb in https://github.com/sndrnz/homebrew-tap.
+# Make cask changes here, not in the tap: the next release overwrites the tap's copy.
 cask "kufi" do
   version "@VERSION@"
   sha256 "@SHA256@"
