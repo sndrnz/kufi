@@ -1,0 +1,455 @@
+{
+  "features" : [
+    "refractivity"
+  ],
+  "fill-specializations" : [
+    {
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:1.00000,0.70980,0.30980,1.00000",
+          "display-p3:0.83137,0.19608,0.05490,1.00000"
+        ],
+        "orientation" : {
+          "start" : {
+            "x" : 0.32,
+            "y" : 0.02
+          },
+          "stop" : {
+            "x" : 0.63,
+            "y" : 0.94
+          }
+        }
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : "system-dark"
+    },
+    {
+      "appearance" : "tinted",
+      "value" : "automatic"
+    }
+  ],
+  "groups" : [
+    {
+      "blur-material" : 0.32,
+      "layers" : [
+        {
+          "fill-specializations" : [
+            {
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:1.00000,0.97647,0.91373,1.00000",
+                  "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.5,
+                    "y" : 0.1
+                  },
+                  "stop" : {
+                    "x" : 0.5,
+                    "y" : 0.39
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:1.00000,0.86667,0.65882,1.00000",
+                  "extended-srgb:1.00000,0.95686,0.85098,1.00000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.5,
+                    "y" : 0.1
+                  },
+                  "stop" : {
+                    "x" : 0.5,
+                    "y" : 0.41
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "automatic"
+            }
+          ],
+          "image-name" : "01-Curl.svg",
+          "name" : "Curl"
+        },
+        {
+          "fill-specializations" : [
+            {
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:1.00000,0.97647,0.91373,1.00000",
+                  "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.5,
+                    "y" : 0.1
+                  },
+                  "stop" : {
+                    "x" : 0.5,
+                    "y" : 0.39
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:1.00000,0.86667,0.65882,1.00000",
+                  "extended-srgb:1.00000,0.95686,0.85098,1.00000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.5,
+                    "y" : 0.1
+                  },
+                  "stop" : {
+                    "x" : 0.5,
+                    "y" : 0.41
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "automatic"
+            }
+          ],
+          "image-name" : "02-Dot.svg",
+          "name" : "Dot"
+        }
+      ],
+      "lighting" : "combined",
+      "name" : "Question",
+      "refractivity" : {
+        "depth" : 0.46,
+        "enabled" : true,
+        "strength" : 0.45
+      },
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.46
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.18
+      }
+    },
+    {
+      "blur-material" : 0.24,
+      "layers" : [
+        {
+          "fill-specializations" : [
+            {
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:1.00000,0.96471,0.87059,0.28000",
+                  "extended-srgb:1.00000,1.00000,1.00000,0.95000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.5,
+                    "y" : 0.18
+                  },
+                  "stop" : {
+                    "x" : 0.5,
+                    "y" : 0.46
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:1.00000,0.67843,0.36471,0.31000",
+                  "extended-srgb:1.00000,0.86667,0.63922,0.96000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.5,
+                    "y" : 0.17
+                  },
+                  "stop" : {
+                    "x" : 0.5,
+                    "y" : 0.47
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "automatic"
+            }
+          ],
+          "image-name" : "03-Left-wisp.svg",
+          "name" : "Left wisp"
+        },
+        {
+          "fill-specializations" : [
+            {
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:1.00000,0.96471,0.87059,0.28000",
+                  "extended-srgb:1.00000,1.00000,1.00000,0.95000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.5,
+                    "y" : 0.18
+                  },
+                  "stop" : {
+                    "x" : 0.5,
+                    "y" : 0.46
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:1.00000,0.67843,0.36471,0.31000",
+                  "extended-srgb:1.00000,0.86667,0.63922,0.96000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.5,
+                    "y" : 0.17
+                  },
+                  "stop" : {
+                    "x" : 0.5,
+                    "y" : 0.47
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "automatic"
+            }
+          ],
+          "image-name" : "04-Right-wisp.svg",
+          "name" : "Right wisp"
+        }
+      ],
+      "lighting" : "combined",
+      "name" : "Steam",
+      "refractivity" : {
+        "depth" : 0.46,
+        "enabled" : false,
+        "strength" : 0
+      },
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.1
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.23
+      }
+    },
+    {
+      "blur-material" : 0.15,
+      "layers" : [
+        {
+          "fill-specializations" : [
+            {
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:0.37647,0.12941,0.09020,1.00000",
+                  "extended-srgb:0.67451,0.27059,0.09804,1.00000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.5,
+                    "y" : 0.538
+                  },
+                  "stop" : {
+                    "x" : 0.5,
+                    "y" : 0.574
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:0.28235,0.08235,0.07843,1.00000",
+                  "extended-srgb:0.54118,0.19608,0.07059,1.00000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.5,
+                    "y" : 0.538
+                  },
+                  "stop" : {
+                    "x" : 0.5,
+                    "y" : 0.574
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "tinted",
+              "value" : {
+                "solid" : "extended-gray:0.14000,1.00000"
+              }
+            }
+          ],
+          "image-name" : "05-Coffee.svg",
+          "name" : "Coffee"
+        }
+      ],
+      "lighting" : "individual",
+      "name" : "Espresso",
+      "refractivity" : {
+        "depth" : 0.46,
+        "enabled" : false,
+        "strength" : 0
+      },
+      "shadow" : {
+        "kind" : "none",
+        "opacity" : 0
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.02
+      }
+    },
+    {
+      "blur-material" : 0.37,
+      "layers" : [
+        {
+          "fill-specializations" : [
+            {
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:1.00000,1.00000,1.00000,1.00000",
+                  "extended-srgb:1.00000,0.87451,0.72157,1.00000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.49,
+                    "y" : 0.63
+                  },
+                  "stop" : {
+                    "x" : 0.51,
+                    "y" : 0.85
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:1.00000,0.93725,0.85490,1.00000",
+                  "extended-srgb:1.00000,0.67843,0.38039,1.00000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.48,
+                    "y" : 0.61
+                  },
+                  "stop" : {
+                    "x" : 0.53,
+                    "y" : 0.86
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "automatic"
+            }
+          ],
+          "image-name" : "06-Cup.svg",
+          "name" : "Cup"
+        },
+        {
+          "fill-specializations" : [
+            {
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:1.00000,1.00000,1.00000,1.00000",
+                  "extended-srgb:1.00000,0.87451,0.72157,1.00000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.49,
+                    "y" : 0.63
+                  },
+                  "stop" : {
+                    "x" : 0.51,
+                    "y" : 0.85
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "linear-gradient" : [
+                  "extended-srgb:1.00000,0.93725,0.85490,1.00000",
+                  "extended-srgb:1.00000,0.67843,0.38039,1.00000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.48,
+                    "y" : 0.61
+                  },
+                  "stop" : {
+                    "x" : 0.53,
+                    "y" : 0.86
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "tinted",
+              "value" : "automatic"
+            }
+          ],
+          "image-name" : "07-Handle.svg",
+          "name" : "Handle"
+        }
+      ],
+      "lighting" : "combined",
+      "name" : "Porcelain",
+      "refractivity" : {
+        "depth" : 0.46,
+        "enabled" : true,
+        "strength" : 0.45
+      },
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.59
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.26
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}

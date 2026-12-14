@@ -1,5 +1,85 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/Kufi.png" width="96" height="96" alt="">
 
 # kufi
 
-Created in [T3 Code](https://t3.codes).
+A tiny macOS menu bar app for asking your colleague to grab a coffee. Messages in a chat are easy to ignore; a popup in the middle of the screen isn't.
+
+- Click ☕ in the menu bar → **Ask for Coffee**. The panel shows a live "waiting" state with a countdown, your recent coffee activity and the connection status.
+- On your buddy's Mac, a popup appears **in the center of the screen**, above everything (full-screen apps and all Spaces included), with a sound and a little shake. It doesn't steal keyboard focus, so nobody accidentally answers while typing.
+- They answer **Let's go**, **In 5 min** or **Not now**, and the answer pops up on your screen.
+- If nobody answers, the popup nags (sound + shake) every minute and gives up after 10 minutes. You get a "didn't see it" note, they get a missed-coffee counter in the menu bar.
+- **Snooze** (30 min / 1 h / 2 h / rest of today) for meetings and screen sharing. Requests are answered automatically with "do not disturb".
+
+Built with SwiftUI (`MenuBarExtra`, `Settings`, `@Observable`) and the macOS 26 design, including Liquid Glass popups.
+
+## Install
+
+Requires macOS 26 (Tahoe) or later and Xcode 26 or later (or at least its command line tools: `xcode-select --install`).
+
+```bash
+./scripts/build-app.sh --install   # builds, copies to /Applications and launches
+```
+
+Without `--install` it only builds `build/Kufi.app` and `build/Kufi.zip`.
+
+### Sending the app to a colleague
+
+Easiest: they clone this repo and run the command above. If you send them `build/Kufi.zip` instead, macOS will refuse to open it at first because the app isn't notarized by Apple. After unzipping and moving it to `/Applications`, either:
+
+- try to open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**, or
+- run `xattr -dr com.apple.quarantine /Applications/Kufi.app`.
+
+## Pairing
+
+On first launch Kufi creates a private channel and opens its settings on the **Pairing** tab.
+
+1. One of you clicks **Copy** next to **Your invite link** and sends it to the other (via Mattermost, ironically).
+2. The other pastes it into **Join a channel** and clicks **Join**.
+3. Under **General**, click **Show** next to "Test popup" to see what it looks like, and turn on **Launch at login**.
+
+More than two people can share a link; everyone gets the popup.
+
+## Hotkey
+
+`open kufi://coffee` asks for coffee, so you can bind it to a global shortcut with Raycast, Alfred, Shortcuts or similar.
+
+## How it works
+
+Kufi uses [ntfy](https://ntfy.sh), a simple open-source pub/sub service over HTTP, so there's no server to run.
+
+- Each Mac keeps a streaming connection open to `https://ntfy.sh/<topic>/json` and reconnects after sleep or network changes. Messages sent while a Mac was offline are delivered when it reconnects (requests older than 10 minutes are ignored).
+- Asking and answering is a `POST` to `https://ntfy.sh/<topic>` with a small JSON body:
+
+  ```json
+  {"app":"kufi","version":1,"kind":"request","requestID":"…","senderID":"…","senderName":"Alex"}
+  ```
+
+  `kind` is `request`, `reply` (with an `answer`) or `cancel`.
+
+**Privacy:** On the public ntfy.sh server, the random topic name in the invite link is the only protection, so anyone who has the link can read and send messages. Kufi only sends names and coffee requests. If you want more, run your own ntfy server (a single binary or Docker container) and paste e.g. `https://ntfy.example.com/kufi-…` as the invite link; plain `http://` works for servers on the local network.
+
+You can also test from the terminal:
+
+```bash
+curl -d '{"app":"kufi","version":1,"kind":"request","requestID":"test-1","senderID":"curl","senderName":"Terminal"}' https://ntfy.sh/<your-topic>
+```
+
+## Development
+
+```bash
+swift build          # debug build
+swift test           # unit tests (message format, ntfy parsing, invite links)
+open Package.swift   # work in Xcode, with SwiftUI previews for the popups
+
+# Render the popups, the menu bar panel and the settings window to PNGs (light + dark).
+# Glass/materials can't be rendered offscreen, so cards are drawn solid.
+KUFI_SNAPSHOT_DIR=/tmp/kufi-shots swift run Kufi
+```
+
+- `Sources/KufiCore`: message format, ntfy event parsing, channel/invite link handling (no UI)
+- `Sources/Kufi/KufiApp.swift`: SwiftUI app: menu bar extra and settings window
+- `Sources/Kufi/CoffeeModel.swift`: the app logic (asking, answering, timeouts, snooze)
+- `Sources/Kufi/Views`: SwiftUI views (menu bar panel, popups, settings, theme)
+- `Sources/Kufi/FloatingPanel.swift`: the one AppKit piece; SwiftUI can't create a window that floats over full-screen apps without stealing focus
+- `scripts/build-app.sh`: universal (Apple silicon + Intel) `.app` bundle, ad-hoc signed
+- `assets/Kufi.icon`: app icon (Icon Composer); `Kufi.icns`/`Kufi.png` are prebuilt exports
