@@ -54,12 +54,7 @@ jobs:
           SHA256: ${{ steps.build.outputs.sha256 }}
         run: |
           packaging/render-cask.sh "$VERSION" "$SHA256" > build/kufi.rb
-          # brew style only applies the cask rules to casks inside a tap.
-          brew tap-new --no-git kufi/check
-          mkdir -p "$(brew --repo kufi/check)/Casks"
-          cp build/kufi.rb "$(brew --repo kufi/check)/Casks/kufi.rb"
-          brew trust --cask kufi/check/kufi
-          brew style --cask kufi/check/kufi
+          packaging/check-cask.sh build/kufi.rb
 
       - name: Publish GitHub release
         env:

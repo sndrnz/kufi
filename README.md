@@ -89,7 +89,11 @@ KUFI_SNAPSHOT_DIR=/tmp/kufi-shots swift run Kufi
 - `Sources/Kufi/Views`: SwiftUI views (menu bar panel, popups, settings, theme)
 - `Sources/Kufi/FloatingPanel.swift`: the one AppKit piece; SwiftUI can't create a window that floats over full-screen apps without stealing focus
 - `scripts/build-app.sh`: universal (Apple silicon + Intel) `.app` bundle, ad-hoc signed
-- `packaging/kufi.rb`: Homebrew cask template, rendered by `packaging/render-cask.sh` and published to [sndrnz/homebrew-tap](https://github.com/sndrnz/homebrew-tap) on release. Change the cask here, not in the tap: each release overwrites the tap's copy.
+- `packaging/kufi.rb`: Homebrew cask template, rendered by `packaging/render-cask.sh` and published to [sndrnz/homebrew-tap](https://github.com/sndrnz/homebrew-tap) on release. Change the cask here, not in the tap: each release overwrites the tap's copy. Pull requests that touch `packaging/` check it with `brew style`; to check locally:
+
+  ```bash
+  packaging/render-cask.sh 0.0.0 "$(printf '0%.0s' {1..64})" > build/kufi.rb && packaging/check-cask.sh build/kufi.rb
+  ```
 - `assets/Kufi.icon`: app icon (Icon Composer); `Kufi.icns`/`Kufi.png` are prebuilt exports
 
 ### Releasing
