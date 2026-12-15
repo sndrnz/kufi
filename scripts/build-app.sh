@@ -2,11 +2,18 @@
 # Builds build/Kufi.app (universal: Apple silicon + Intel) and build/Kufi.zip.
 #   ./scripts/build-app.sh            build only
 #   ./scripts/build-app.sh --install  build and copy to /Applications, then launch
+#
+# The version comes from $VERSION (set by the release workflow from the git tag),
+# otherwise from `git describe` (e.g. "0.1.0-3-gabc1234" between releases).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP=build/Kufi.app
 ARCHS=(--arch arm64 --arch x86_64)
+
+VERSION="${VERSION:-$(git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || echo 0.0.0-dev)}"
+VERSION="${VERSION#v}"
+BUILD_NUMBER=$(git rev-list --count HEAD 2>/dev/null || echo 1)
 
 echo "==> Compiling"
 swift build -c release "${ARCHS[@]}"
@@ -17,6 +24,9 @@ rm -rf "$APP" build/Kufi.zip
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Kufi" "$APP/Contents/MacOS/Kufi"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$BUILD_NUMBER" "$APP/Contents/Info.plist"
+echo "    version $VERSION ($BUILD_NUMBER)"
 
 echo "==> Compiling icon"
 # actool (full Xcode) turns the Icon Composer file into Assets.car + Kufi.icns.

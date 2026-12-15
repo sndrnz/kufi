@@ -1,0 +1,34 @@
+# Checks the Homebrew cask template on pull requests, so problems show up in review
+# instead of when a release tag is pushed. Uses placeholder version and checksum.
+name: Cask check
+
+on:
+  pull_request:
+    paths:
+      - "packaging/**"
+      - ".github/workflows/cask-check.yml"
+      - ".github/workflows/release.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  cask:
+    # Linux runners start within seconds; macOS ones can queue for many minutes.
+    # brew style is only a lint, so it doesn't need macOS.
+    runs-on: ubuntu-latest
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      # Homebrew is installed on Ubuntu runners but not on the PATH.
+      - name: Set up Homebrew
+        run: echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+
+      - name: Render and check cask
+        run: |
+          mkdir -p build
+          packaging/render-cask.sh 0.0.0 "$(printf '0%.0s' {1..64})" > build/kufi.rb
+          packaging/check-cask.sh build/kufi.rb
