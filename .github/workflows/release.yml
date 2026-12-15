@@ -41,6 +41,12 @@ jobs:
 
       - name: Build
         id: build
+        env:
+          # actool from Xcode 26.4 to 26.6 crashes on assets/Kufi.icon ("Could not open
+          # Kufi.icon"), and the icon would lose its dark and tinted variants. 26.0.1 to
+          # 26.3 compile it fine, so only actool uses 26.3. Drop this once the runner's
+          # default Xcode handles it (27.x does).
+          ICON_DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
         run: |
           version="${GITHUB_REF_NAME#v}"
           VERSION="$version" ./scripts/build-app.sh --release

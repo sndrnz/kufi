@@ -66,15 +66,29 @@ fi
 echo "    $BUNDLE_ID, version $VERSION ($BUILD_NUMBER)"
 
 echo "==> Compiling icon"
-# actool (full Xcode) turns the Icon Composer file into Assets.car + Kufi.icns.
-# With only the command line tools installed, fall back to the prebuilt .icns.
-if xcrun --find actool >/dev/null 2>&1 && xcrun actool "$PWD/assets/Kufi.icon" \
-    --compile "$PWD/$APP/Contents/Resources" --app-icon Kufi --platform macosx \
-    --minimum-deployment-target 26.0 \
-    --output-partial-info-plist "$PWD/build/icon-partial.plist" >/dev/null; then
-    rm -f build/icon-partial.plist
+# actool (full Xcode) turns the Icon Composer file into Assets.car + Kufi.icns. Only
+# Assets.car has the dark and tinted variants; the .icns is the static light icon.
+# $ICON_DEVELOPER_DIR picks the Xcode for actool alone (actool 26.4 to 26.6 crashes on
+# Kufi.icon, see the release workflow). Without a working actool, fall back to the
+# prebuilt .icns, except on CI, where a release must never silently lose its icon.
+ICON_LOG=build/actool.log
+ICON_ENV=()
+[[ -n "${ICON_DEVELOPER_DIR:-}" ]] && ICON_ENV=(DEVELOPER_DIR="$ICON_DEVELOPER_DIR")
+if env ${ICON_ENV[@]+"${ICON_ENV[@]}"} xcrun --find actool >/dev/null 2>&1 \
+    && env ${ICON_ENV[@]+"${ICON_ENV[@]}"} xcrun actool "$PWD/assets/Kufi.icon" \
+        --compile "$PWD/$APP/Contents/Resources" --app-icon Kufi --platform macosx \
+        --minimum-deployment-target 26.0 \
+        --output-partial-info-plist "$PWD/build/icon-partial.plist" \
+        --output-format human-readable-text >"$ICON_LOG" 2>&1 \
+    && [[ -f "$APP/Contents/Resources/Assets.car" ]]; then
+    rm -f build/icon-partial.plist "$ICON_LOG"
 else
-    echo "    actool unavailable, using assets/Kufi.icns"
+    [[ -f "$ICON_LOG" ]] && sed 's/^/    /' "$ICON_LOG" | head -20
+    if [[ -n "${CI:-}" ]]; then
+        echo "error: could not compile assets/Kufi.icon" >&2
+        exit 1
+    fi
+    echo "    actool failed or unavailable, using the static assets/Kufi.icns (no dark or tinted icon)"
     cp assets/Kufi.icns "$APP/Contents/Resources/Kufi.icns"
 fi
 
