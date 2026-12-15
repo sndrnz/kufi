@@ -273,3 +273,33 @@ struct StatusPill: View {
         return ""
     }
 }
+
+// MARK: - Contacts
+
+/// Initials on a coffee-colored circle; dimmed while not connected.
+struct ContactAvatar: View {
+    let contact: Contact
+    var size: CGFloat = 30
+
+    var body: some View {
+        Group {
+            if contact.status == .invited && contact.name.isEmpty {
+                Image(systemName: "person.fill.questionmark")
+                    .font(.system(size: size * 0.42, weight: .semibold))
+            } else {
+                Text(Self.initials(of: contact.displayName))
+                    .font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
+            }
+        }
+        .foregroundStyle(.white)
+        .frame(width: size, height: size)
+        .background(LinearGradient.coffee, in: .circle)
+        .saturation(contact.canAsk ? 1 : 0)
+        .opacity(contact.canAsk ? 1 : 0.6)
+    }
+
+    static func initials(of name: String) -> String {
+        let words = name.split(separator: " ").prefix(2)
+        return words.compactMap(\.first).map(String.init).joined().uppercased()
+    }
+}

@@ -2,7 +2,8 @@ import Foundation
 import KufiCore
 import Observation
 
-/// Keeps a streaming subscription to an ntfy topic open and publishes messages to it.
+/// Keeps streaming subscriptions to the contacts' ntfy topics open (one connection per
+/// server, covering all its topics) and publishes messages to them.
 ///
 /// ntfy sends a `keepalive` line every ~45 s, so a request timeout of 90 s doubles as a
 /// watchdog: if the connection silently dies (sleep, Wi-Fi switch, VPN) we reconnect.
@@ -16,12 +17,25 @@ final class NtfyClient {
         case retrying(String)
     }
 
-    private(set) var state: State = .idle
+    /// Combined state of all connections: offline if any of them is.
+    var state: State {
+        let states = Array(connectionStates.values)
+        if states.isEmpty { return .idle }
+        if let failed = states.first(where: { if case .retrying = $0 { true } else { false } }) { return failed }
+        if states.allSatisfy({ $0 == .connected }) { return .connected }
+        return .connecting
+    }
 
-    @ObservationIgnored var onEvent: ((NtfyEvent) -> Void)?
+    private var connectionStates: [URL: State] = [:]
 
-    @ObservationIgnored private var subscription: Task<Void, Never>?
-    @ObservationIgnored private var lastEventID: String?
+    /// Called for every message, with the channel it arrived on.
+    @ObservationIgnored var onEvent: ((NtfyEvent, Channel) -> Void)?
+
+    @ObservationIgnored private var subscriptions: [Task<Void, Never>] = []
+    @ObservationIgnored private var current: [Subscription] = []
+    /// ntfy event ids we've already delivered. Catching up by timestamp can replay the
+    /// last message, so this keeps replies from popping up twice.
+    @ObservationIgnored private var seenIDs: [String] = []
 
     @ObservationIgnored private let session: URLSession = {
         let config = URLSessionConfiguration.default
@@ -32,22 +46,31 @@ final class NtfyClient {
         return URLSession(configuration: config)
     }()
 
-    /// - Parameter since: ntfy `since` value for the first connection: a message id,
-    ///   a duration like `10m`, or a unix timestamp. Later reconnects resume from the
-    ///   last received message so nothing is lost while offline.
-    func start(channel: Channel, since: String?) {
+    /// - Parameter since: ntfy `since` value for the first connection: a unix timestamp
+    ///   or a duration like `10m`. Later reconnects resume from the last event received
+    ///   on that connection, so nothing is lost while offline.
+    func start(channels: [Channel], since: String?) {
         stop()
-        lastEventID = since
-        state = .connecting
-        subscription = Task { [weak self] in
-            await self?.run(channel: channel)
+        current = Subscription.group(channels)
+        for subscription in current {
+            connectionStates[subscription.server] = .connecting
+            subscriptions.append(Task { [weak self] in
+                await self?.run(subscription, since: since)
+            })
         }
     }
 
+    /// Restarts only if the set of topics changed.
+    func update(channels: [Channel], since: String?) {
+        guard Subscription.group(channels) != current else { return }
+        start(channels: channels, since: since)
+    }
+
     func stop() {
-        subscription?.cancel()
-        subscription = nil
-        state = .idle
+        subscriptions.forEach { $0.cancel() }
+        subscriptions = []
+        current = []
+        connectionStates = [:]
     }
 
     func publish(_ message: KufiMessage, to channel: Channel) async throws {
@@ -60,32 +83,48 @@ final class NtfyClient {
         try Self.check(response)
     }
 
-    private func run(channel: Channel) async {
+    private func run(_ subscription: Subscription, since initialSince: String?) async {
+        var since = initialSince
         var backoff: Double = 1
         while !Task.isCancelled {
             do {
-                var components = URLComponents(url: channel.subscribeURL, resolvingAgainstBaseURL: false)!
-                if let since = lastEventID {
+                var components = URLComponents(url: subscription.url, resolvingAgainstBaseURL: false)!
+                if let since {
                     components.queryItems = [URLQueryItem(name: "since", value: since)]
                 }
                 let (bytes, response) = try await session.bytes(from: components.url!)
                 try Self.check(response)
-                state = .connected
+                guard !Task.isCancelled else { return }
+                connectionStates[subscription.server] = .connected
                 backoff = 1
 
                 for try await line in bytes.lines {
-                    guard let event = NtfyEvent.parse(line: line), event.isMessage else { continue }
-                    lastEventID = event.id
-                    onEvent?(event)
+                    guard !Task.isCancelled else { return }
+                    guard let event = NtfyEvent.parse(line: line) else { continue }
+                    // Keepalives move the resume point forward too, so a reconnect
+                    // doesn't replay hours of old messages.
+                    since = String(event.time)
+                    guard event.isMessage,
+                          let channel = subscription.channel(forTopic: event.topic),
+                          markSeen(event.id)
+                    else { continue }
+                    onEvent?(event, channel)
                 }
                 // The server closed the stream; loop around and reconnect.
             } catch {
                 if Task.isCancelled { return }
-                state = .retrying(error.localizedDescription)
+                connectionStates[subscription.server] = .retrying(error.localizedDescription)
             }
             try? await Task.sleep(for: .seconds(backoff))
             backoff = min(backoff * 2, 30)
         }
+    }
+
+    private func markSeen(_ id: String) -> Bool {
+        guard !seenIDs.contains(id) else { return false }
+        seenIDs.append(id)
+        if seenIDs.count > 200 { seenIDs.removeFirst(seenIDs.count - 200) }
+        return true
     }
 
     private static func check(_ response: URLResponse) throws {

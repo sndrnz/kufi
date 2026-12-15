@@ -5,25 +5,23 @@ import SwiftUI
 
 enum SettingsTab: Hashable {
     case general
-    case pairing
+    case contacts
     case about
 }
 
 /// The settings window: a standard macOS settings toolbar with one tab per pane.
 struct SettingsView: View {
-    @State private var selection: SettingsTab
-
-    init(initialTab: SettingsTab = .general) {
-        _selection = State(initialValue: initialTab)
-    }
+    @Environment(CoffeeModel.self) private var model
 
     var body: some View {
-        TabView(selection: $selection) {
+        @Bindable var model = model
+
+        TabView(selection: $model.settingsTab) {
             Tab("General", systemImage: "gearshape", value: .general) {
                 GeneralSettingsPane()
             }
-            Tab("Pairing", systemImage: "person.2", value: .pairing) {
-                PairingSettingsPane()
+            Tab("Contacts", systemImage: "person.2", value: .contacts) {
+                ContactsSettingsPane()
             }
             Tab("About", systemImage: "info.circle", value: .about) {
                 AboutSettingsPane()
@@ -50,7 +48,7 @@ struct GeneralSettingsPane: View {
 
         SettingsPane {
             SettingsSection("Profile") {
-                SettingsRow("Your name", subtitle: "Shown on your buddy's popup") {
+                SettingsRow("Your name", subtitle: "Shown on your contacts' popups") {
                     InsetTextField(prompt: "Name", text: $settings.name)
                         .frame(width: 180)
                 }
@@ -74,7 +72,7 @@ struct GeneralSettingsPane: View {
             }
 
             SettingsSection("Popup") {
-                SettingsRow("Test popup", subtitle: "See what your buddy sees") {
+                SettingsRow("Test popup", subtitle: "See what your contacts see") {
                     Button("Show") { model.showTestPopup() }
                 }
             }
@@ -96,61 +94,69 @@ struct GeneralSettingsPane: View {
     }
 }
 
-struct PairingSettingsPane: View {
+struct ContactsSettingsPane: View {
     @Environment(CoffeeModel.self) private var model
 
     @State private var joinDraft = ""
-    @State private var copied = false
-    @State private var confirmNewLink = false
+    @State private var joinError: String?
+    @State private var copiedContactID: Contact.ID?
 
     private var joinChannel: Channel? { Channel(string: joinDraft) }
-    private var canJoin: Bool { joinChannel != nil && joinChannel != model.settings.channel }
 
     var body: some View {
-        let settings = model.settings
+        let contacts = model.contacts
 
         SettingsPane {
-            if settings.createdChannelOnLaunch {
-                pairingHint
+            if contacts.isEmpty {
+                emptyHint
             }
 
             SettingsSection(
-                "Coffee channel",
-                footer: "Anyone who knows the invite link can send you coffee requests, so keep it between you."
+                "Contacts",
+                footer: "Each contact has their own private link. Anyone who knows it can send you coffee requests, so only share it with that person."
             ) {
-                SettingsRow("Your invite link", subtitle: "Send it to your coffee buddy") {
-                    Button(action: copyInviteLink) {
-                        Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                            .contentTransition(.symbolEffect(.replace))
-                            .frame(minWidth: 64)
+                if contacts.isEmpty {
+                    SettingsRow("No contacts yet", subtitle: "Invite someone or join their link below") {
+                        EmptyView()
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.coffee)
-                    .disabled(settings.channel == nil)
-                } below: {
-                    Text(settings.channel?.inviteLink ?? "–")
-                        .font(.system(.callout, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .insetField()
+                } else {
+                    ForEach(Array(contacts.enumerated()), id: \.element.id) { index, contact in
+                        if index > 0 { SettingsDivider() }
+                        ContactSettingsRow(
+                            contact: contact,
+                            copied: copiedContactID == contact.id,
+                            onCopy: { copyLink(of: contact) },
+                            onRemove: { model.removeContact(contact.id) }
+                        )
+                    }
+                }
+            }
+
+            SettingsSection("Add a contact") {
+                SettingsRow("Invite someone", subtitle: "Creates a private link and copies it") {
+                    Button("Create Link") { copyLink(of: model.createInvite()) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.coffee)
                 }
 
                 SettingsDivider()
 
-                SettingsRow("Join a channel", subtitle: "Paste the invite link your buddy sent you") {
+                SettingsRow("Join with a link", subtitle: "Paste the link someone sent you") {
                     Button("Join", action: join)
                         .buttonStyle(.borderedProminent)
                         .tint(.coffee)
-                        .disabled(!canJoin)
+                        .disabled(joinChannel == nil)
                 } below: {
                     VStack(alignment: .leading, spacing: 6) {
                         InsetTextField(prompt: "https://ntfy.sh/kufi-…", text: $joinDraft, monospaced: true)
                             .onSubmit(join)
-                        if !joinDraft.isEmpty && joinChannel == nil {
-                            Label("That doesn't look like a Kufi invite link.", systemImage: "exclamationmark.triangle.fill")
+                            .onChange(of: joinDraft) { joinError = nil }
+                        if let joinError {
+                            Label(joinError, systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                        } else if !joinDraft.isEmpty && joinChannel == nil {
+                            Label("That doesn't look like a Kufi link.", systemImage: "exclamationmark.triangle.fill")
                                 .font(.caption)
                                 .foregroundStyle(.red)
                         } else if let joinChannel, joinChannel.isGuessable {
@@ -160,30 +166,23 @@ struct PairingSettingsPane: View {
                         }
                     }
                 }
-
-                SettingsDivider()
-
-                SettingsRow("New invite link", subtitle: "Stops requests sent to the old link") {
-                    Button("Generate…") { confirmNewLink = true }
-                        .confirmationDialog("Generate a new invite link?", isPresented: $confirmNewLink) {
-                            Button("Generate New Link", role: .destructive) {
-                                settings.setChannel(Channel.generate())
-                            }
-                        } message: {
-                            Text("Your coffee buddy will need the new link to reach you.")
-                        }
-                }
             }
 
             SettingsSection("Connection") {
-                SettingsRow("Server", subtitle: settings.channel?.server.host() ?? "Not set up") {
+                SettingsRow("Server", subtitle: servers) {
                     StatusPill(state: model.client.state)
                 }
             }
         }
     }
 
-    private var pairingHint: some View {
+    private var servers: String {
+        let hosts = model.contacts.compactMap { $0.channel.server.host() }
+        let unique = hosts.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return unique.isEmpty ? "Connects once you add a contact" : unique.joined(separator: ", ")
+    }
+
+    private var emptyHint: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "person.2.fill")
                 .font(.system(size: 13, weight: .semibold))
@@ -191,9 +190,9 @@ struct PairingSettingsPane: View {
                 .frame(width: 30, height: 30)
                 .background(LinearGradient.coffee, in: .circle)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Pair with your coffee buddy")
+                Text("Add your first coffee buddy")
                     .font(.headline)
-                Text("Copy your invite link and send it to them, or paste theirs under “Join a channel”. You both need to use the same link.")
+                Text("Click “Create Link” and send the link to them, or paste a link someone sent you under “Join with a link”.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -204,21 +203,120 @@ struct PairingSettingsPane: View {
         .background(Color.coffee.opacity(0.14), in: .rect(cornerRadius: 12, style: .continuous))
     }
 
-    private func copyInviteLink() {
-        guard let link = model.settings.channel?.inviteLink else { return }
+    private func copyLink(of contact: Contact) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(link, forType: .string)
-        withAnimation { copied = true }
+        NSPasteboard.general.setString(contact.channel.inviteLink, forType: .string)
+        withAnimation { copiedContactID = contact.id }
         Task {
             try? await Task.sleep(for: .seconds(1.5))
-            withAnimation { copied = false }
+            withAnimation { if copiedContactID == contact.id { copiedContactID = nil } }
         }
     }
 
     private func join() {
-        guard canJoin, let channel = joinChannel else { return }
-        model.settings.setChannel(channel)
-        joinDraft = ""
+        guard let channel = joinChannel else { return }
+        do {
+            try model.join(channel)
+            joinDraft = ""
+        } catch {
+            joinError = error.localizedDescription
+        }
+    }
+}
+
+/// One contact in the settings: who, since when, and actions.
+private struct ContactSettingsRow: View {
+    let contact: Contact
+    let copied: Bool
+    let onCopy: () -> Void
+    let onRemove: () -> Void
+
+    @State private var confirmRemove = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                ContactAvatar(contact: contact, size: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(contact.status == .removedByPeer ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                }
+                Spacer(minLength: 12)
+                trailing
+            }
+            if contact.status == .invited {
+                Text(contact.channel.inviteLink)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .insetField()
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .confirmationDialog("Remove \(title)?", isPresented: $confirmRemove) {
+            Button("Remove", role: .destructive, action: onRemove)
+        } message: {
+            Text(contact.status == .removedByPeer
+                 ? "They already removed you."
+                 : "Neither of you can send coffee requests on this link anymore.")
+        }
+    }
+
+    private var title: String {
+        contact.status == .invited && contact.name.isEmpty ? "New invite" : contact.displayName
+    }
+
+    private var subtitle: String {
+        switch contact.status {
+        case .invited:
+            "Waiting to connect · send them the link"
+        case .removedByPeer:
+            "Removed you as a contact"
+        case .connected:
+            if let last = contact.lastCoffeeAt {
+                "Last coffee \(last.formatted(.relative(presentation: .named)))"
+            } else {
+                "Connected since \(contact.addedAt.formatted(.dateTime.day().month()))"
+            }
+        }
+    }
+
+    @ViewBuilder private var trailing: some View {
+        switch contact.status {
+        case .invited:
+            HStack(spacing: 6) {
+                Button(action: onCopy) {
+                    Label(copied ? "Copied" : "Copy Link", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                removeMenu
+            }
+        case .connected:
+            removeMenu
+        case .removedByPeer:
+            Button("Remove") { onRemove() }
+        }
+    }
+
+    private var removeMenu: some View {
+        Menu {
+            Button("Copy Link", systemImage: "doc.on.doc", action: onCopy)
+            Divider()
+            Button("Remove…", systemImage: "person.badge.minus", role: .destructive) { confirmRemove = true }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More")
     }
 }
 
@@ -251,7 +349,7 @@ struct AboutSettingsPane: View {
                     Link("ntfy.sh", destination: URL(string: "https://ntfy.sh")!)
                 }
                 SettingsDivider()
-                SettingsRow("Hotkey", subtitle: "Bind this URL to a shortcut in Raycast, Alfred or Shortcuts") {
+                SettingsRow("Hotkey", subtitle: "Bind \(Bundle.main.coffeeURL)?to=Name to a shortcut in Raycast, Alfred or Shortcuts") {
                     Button(copiedURL ? "Copied" : "Copy \(Bundle.main.coffeeURL)") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(Bundle.main.coffeeURL, forType: .string)

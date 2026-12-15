@@ -17,6 +17,12 @@ public struct KufiMessage: Codable, Sendable, Equatable {
         case request
         case reply
         case cancel
+        /// "I'm here, this is my name." Sent when joining a contact's link, in answer to
+        /// the first hello from someone new, and after changing your name.
+        /// Kufi versions without contacts can't decode it and ignore it.
+        case hello
+        /// "I removed you as a contact."
+        case bye
     }
 
     /// Marker so we can ignore unrelated messages that end up on the topic.
@@ -24,6 +30,7 @@ public struct KufiMessage: Codable, Sendable, Equatable {
     public var version: Int
     public var kind: Kind
     /// Identifies the coffee request. Replies and cancels refer to the request's id.
+    /// For `hello` and `bye` it's just a unique message id.
     public var requestID: String
     /// Random per-installation id, used to ignore our own messages.
     public var senderID: String

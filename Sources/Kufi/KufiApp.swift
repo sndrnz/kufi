@@ -23,12 +23,12 @@ struct KufiApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsView(initialTab: model.settings.createdChannelOnLaunch ? .pairing : .general)
+            SettingsView()
                 .environment(model)
         }
         .restorationBehavior(.disabled)
-        // Open the settings on first launch so you can share your invite link.
-        .defaultLaunchBehavior(model.settings.createdChannelOnLaunch ? .presented : .suppressed)
+        // Open the settings on first launch so you can add your first contact.
+        .defaultLaunchBehavior(model.settings.isFirstLaunch ? .presented : .suppressed)
     }
 }
 
@@ -40,10 +40,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.start()
     }
 
-    /// `open kufi://coffee` asks for coffee (handy for Raycast/Alfred/Shortcuts hotkeys).
+    /// `open kufi://coffee?to=Name` asks someone for coffee (handy for Raycast/Alfred/Shortcuts
+    /// hotkeys). Without `to`, it asks your only contact.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where url.scheme == Bundle.main.kufiURLScheme && url.host() == "coffee" {
-            model.askForCoffee(confirm: true)
+            let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "to" }?.value
+            model.askForCoffee(named: name)
         }
     }
 }
