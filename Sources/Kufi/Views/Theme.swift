@@ -192,6 +192,36 @@ struct CapsuleButtonStyle: ButtonStyle {
     }
 }
 
+/// White label on the coffee gradient (Ask, Add a Coffee Buddy). Solid, so it reads the
+/// same in light and dark mode.
+struct CoffeeCapsuleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        CoffeeCapsule(configuration: configuration)
+    }
+
+    private struct CoffeeCapsule: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(LinearGradient.coffee, in: .capsule)
+                .overlay(Capsule().fill(.white.opacity(hovering && isEnabled ? 0.12 : 0)))
+                .contentShape(.capsule)
+                .opacity(isEnabled ? 1 : 0.5)
+                .scaleEffect(configuration.isPressed ? 0.96 : 1)
+                .animation(.snappy(duration: 0.15), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.12), value: hovering)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
 /// Round icon button with a hover highlight (menu bar panel footer).
 struct IconButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

@@ -140,11 +140,13 @@ private struct NoBuddiesCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
+                // Solid gradient with a white symbol, like the avatars: dark brown on a
+                // faint brown tint disappears in dark mode.
                 Image(systemName: "person.2.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color.coffee)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
-                    .background(Color.coffee.opacity(0.15), in: .circle)
+                    .background(LinearGradient.coffee, in: .circle)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("No coffee buddies yet")
                         .font(.system(.headline, design: .rounded))
@@ -154,8 +156,11 @@ private struct NoBuddiesCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            Button("Add a Coffee Buddy…", action: onAdd)
-                .buttonStyle(CapsuleButtonStyle(tint: .coffee))
+            Button(action: onAdd) {
+                Label("Add a Coffee Buddy…", systemImage: "person.badge.plus")
+            }
+            .buttonStyle(CoffeeCapsuleButtonStyle())
+            .padding(.leading, 52)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -234,14 +239,8 @@ private struct BuddyPanelRow: View {
         } else {
             Button(action: onAsk) {
                 Label("Ask", systemImage: "cup.and.heat.waves.fill")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(LinearGradient.coffee, in: .capsule)
-                    .contentShape(.capsule)
             }
-            .buttonStyle(HoverPressStyle(cornerRadius: 20))
+            .buttonStyle(CoffeeCapsuleButtonStyle())
             .fixedSize()
             .help("Ask \(buddy.displayName) for coffee")
         }
