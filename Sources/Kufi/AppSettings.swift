@@ -8,9 +8,14 @@ import Observation
 final class AppSettings {
     private enum Key {
         static let name = "name"
-        static let channel = "channel"
+        static let buddies = "buddies"
+        static let identity = "identity"
+        /// Optional self-hosted ntfy server for your own link (`defaults write dev.sndrnz.Kufi server …`).
+        static let server = "server"
+        /// The single shared channel from before buddies; migrated on first launch.
+        static let legacyChannel = "channel"
         static let clientID = "clientID"
-        static let lastEventID = "lastEventID"
+        static let lastEventTime = "lastEventTime"
         static let snoozedUntil = "snoozedUntil"
         static let handledRequests = "handledRequests"
     }
@@ -18,10 +23,18 @@ final class AppSettings {
     @ObservationIgnored private let defaults: UserDefaults
 
     var name: String {
-        didSet { defaults.set(name, forKey: Key.name) }
+        didSet {
+            defaults.set(name, forKey: Key.name)
+            onNameChange?()
+        }
     }
 
-    private(set) var channel: Channel?
+    private(set) var buddies: [Buddy] {
+        didSet {
+            defaults.set(Buddy.encodeList(buddies), forKey: Key.buddies)
+            if buddies.map(\.channel) != oldValue.map(\.channel) { onChannelsChange?() }
+        }
+    }
 
     var snoozedUntil: Date? {
         didSet { defaults.set(snoozedUntil, forKey: Key.snoozedUntil) }
@@ -29,17 +42,23 @@ final class AppSettings {
 
     /// Random id per installation, so we can ignore our own messages on the topic.
     @ObservationIgnored let clientID: String
+    @ObservationIgnored let identity: Identity
+    /// Where your own link (home channel) lives.
+    @ObservationIgnored let server: URL
 
-    /// True when Kufi created a fresh channel on this launch (first run).
-    @ObservationIgnored private(set) var createdChannelOnLaunch = false
+    /// True on the very first launch, so the settings open on the Coffee Buddies tab.
+    @ObservationIgnored private(set) var isFirstLaunch = false
+    /// The buddy created from the old single channel on this launch, if any.
+    @ObservationIgnored private(set) var migratedBuddyID: Buddy.ID?
 
-    /// Called after the channel changed, so the client can reconnect.
-    @ObservationIgnored var onChannelChange: (() -> Void)?
+    /// Called after a buddy was added or removed, so the client can resubscribe.
+    @ObservationIgnored var onChannelsChange: (() -> Void)?
+    @ObservationIgnored var onNameChange: (() -> Void)?
 
-    /// The last ntfy message id we processed; used to catch up after a restart.
-    var lastEventID: String? {
-        get { defaults.string(forKey: Key.lastEventID) }
-        set { defaults.set(newValue, forKey: Key.lastEventID) }
+    /// Unix time of the last ntfy message we processed; used to catch up after a restart.
+    var lastEventTime: Int? {
+        get { defaults.object(forKey: Key.lastEventTime) as? Int }
+        set { defaults.set(newValue, forKey: Key.lastEventTime) }
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -50,20 +69,36 @@ final class AppSettings {
         } else {
             clientID = UUID().uuidString
             defaults.set(clientID, forKey: Key.clientID)
+            isFirstLaunch = true
         }
+
+        if let data = defaults.data(forKey: Key.identity), let stored = Identity(rawRepresentation: data) {
+            identity = stored
+        } else {
+            identity = Identity()
+            defaults.set(identity.rawRepresentation, forKey: Key.identity)
+        }
+
+        server = defaults.string(forKey: Key.server)
+            .flatMap { URL(string: $0.trimmingCharacters(in: CharacterSet(charactersIn: "/ "))) }
+            .flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil }
+            ?? Channel.defaultServer
 
         name = defaults.string(forKey: Key.name)
             ?? NSFullUserName().split(separator: " ").first.map(String.init)
             ?? ""
         snoozedUntil = defaults.object(forKey: Key.snoozedUntil) as? Date
 
-        if let stored = defaults.string(forKey: Key.channel), let channel = Channel(string: stored) {
-            self.channel = channel
+        if let data = defaults.data(forKey: Key.buddies), let stored = Buddy.decodeList(data) {
+            buddies = stored
+        } else if let legacy = defaults.string(forKey: Key.legacyChannel).flatMap(Channel.init(string:)) {
+            let migrated = Buddy.migrated(from: legacy)
+            buddies = [migrated]
+            migratedBuddyID = migrated.id
+            // The legacy key stays, so an older Kufi build still finds its channel.
+            defaults.set(Buddy.encodeList(buddies), forKey: Key.buddies)
         } else {
-            let channel = Channel.generate()
-            self.channel = channel
-            defaults.set(channel.inviteLink, forKey: Key.channel)
-            createdChannelOnLaunch = true
+            buddies = []
         }
     }
 
@@ -77,18 +112,49 @@ final class AppSettings {
         return snoozedUntil > .now
     }
 
-    func setChannel(_ newChannel: Channel) {
-        guard newChannel != channel else { return }
-        channel = newChannel
-        defaults.set(newChannel.inviteLink, forKey: Key.channel)
-        lastEventID = nil
-        onChannelChange?()
+    /// Where others send "add me" messages.
+    var homeChannel: Channel { identity.homeChannel(server: server) }
+
+    /// The link you give to people (includes your name as a hint).
+    var buddyLink: BuddyLink {
+        BuddyLink(identity: identity, server: server, name: name)
     }
 
-    /// Remembers a request id so it's never shown twice, even across restarts
-    /// (ntfy may replay messages from the same second when catching up).
-    /// Returns `false` if the request was already handled.
-    func markRequestHandled(_ requestID: String) -> Bool {
+    // MARK: - Buddies
+
+    func buddy(_ id: Buddy.ID) -> Buddy? {
+        buddies.first { $0.id == id }
+    }
+
+    func buddy(on channel: Channel) -> Buddy? {
+        buddies.first { $0.channel == channel }
+    }
+
+    func buddy(withKey key: Data) -> Buddy? {
+        buddies.first { $0.peerKey == key }
+    }
+
+    func addBuddy(_ buddy: Buddy) {
+        guard self.buddy(on: buddy.channel) == nil else { return }
+        buddies.append(buddy)
+    }
+
+    func updateBuddy(_ id: Buddy.ID, _ change: (inout Buddy) -> Void) {
+        guard let index = buddies.firstIndex(where: { $0.id == id }) else { return }
+        var buddy = buddies[index]
+        change(&buddy)
+        if buddy != buddies[index] { buddies[index] = buddy }
+    }
+
+    func removeBuddy(_ id: Buddy.ID) {
+        buddies.removeAll { $0.id == id }
+    }
+
+    /// Remembers a message id (requests, adds, byes) so it's never acted on twice, even
+    /// across restarts: ntfy replays messages when catching up, and a replayed `add` or
+    /// `bye` must not undo what happened since. Kept longer than ntfy's 12 h cache.
+    /// Returns `false` if the message was already handled.
+    func markHandled(_ requestID: String) -> Bool {
         var handled = defaults.dictionary(forKey: Key.handledRequests) as? [String: Double] ?? [:]
         let now = Date.now.timeIntervalSince1970
         handled = handled.filter { now - $0.value < 24 * 3600 }

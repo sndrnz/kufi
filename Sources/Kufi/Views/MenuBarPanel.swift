@@ -1,4 +1,5 @@
 import AppKit
+import KufiCore
 import SwiftUI
 
 /// The icon in the menu bar: a cup (outlined while offline), an hourglass while waiting,
@@ -7,7 +8,7 @@ struct MenuBarIcon: View {
     let model: CoffeeModel
 
     var body: some View {
-        let symbol = if model.pending != nil {
+        let symbol = if !model.pending.isEmpty {
             "hourglass"
         } else if model.client.state == .connected {
             "cup.and.saucer.fill"
@@ -31,15 +32,15 @@ struct MenuBarPanel: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
+        let buddies = model.buddies
+
         VStack(alignment: .leading, spacing: 14) {
             header
 
-            if let pending = model.pending {
-                WaitingCard(request: pending) { model.cancelRequest() }
-                    .transition(.blurReplace)
+            if buddies.isEmpty {
+                NoBuddiesCard { showSettings(on: .buddies) }
             } else {
-                AskButton(isEnabled: model.settings.channel != nil) { model.askForCoffee() }
-                    .transition(.blurReplace)
+                BuddyList(buddies: buddies)
             }
 
             if model.settings.isSnoozed, let until = model.settings.snoozedUntil {
@@ -56,7 +57,14 @@ struct MenuBarPanel: View {
         .padding(14)
         .frame(width: 310)
         .animation(.snappy, value: model.pending)
+        .animation(.snappy, value: buddies)
         .onAppear { model.markMissedSeen() }
+    }
+
+    private func showSettings(on tab: SettingsTab? = nil) {
+        if let tab { model.settingsTab = tab }
+        NSApp.activate()
+        openSettings()
     }
 
     private var header: some View {
@@ -71,7 +79,10 @@ struct MenuBarPanel: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            StatusPill(state: model.client.state)
+            // Only worth a mention when something's wrong.
+            if case .retrying = model.client.state {
+                StatusPill(state: model.client.state)
+            }
         }
     }
 
@@ -94,8 +105,15 @@ struct MenuBarPanel: View {
             }
             Spacer()
             Button {
-                NSApp.activate()
-                openSettings()
+                showSettings(on: .buddies)
+            } label: {
+                Image(systemName: "person.badge.plus")
+            }
+            .buttonStyle(IconButtonStyle())
+            .help("Add a coffee buddy")
+
+            Button {
+                showSettings()
             } label: {
                 Image(systemName: "gearshape")
             }
@@ -115,74 +133,117 @@ struct MenuBarPanel: View {
     }
 }
 
-private struct AskButton: View {
-    let isEnabled: Bool
-    let action: () -> Void
+/// Shown when there's nobody to ask yet.
+private struct NoBuddiesCard: View {
+    let onAdd: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                Image(systemName: "cup.and.heat.waves.fill")
-                    .font(.system(size: 22, weight: .semibold))
+                // Solid gradient with a white symbol, like the avatars: dark brown on a
+                // faint brown tint disappears in dark mode.
+                Image(systemName: "person.2.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
-                    .background(.white.opacity(0.18), in: .circle)
+                    .background(LinearGradient.coffee, in: .circle)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Ask for Coffee")
+                    Text("No coffee buddies yet")
                         .font(.system(.headline, design: .rounded))
-                    Text("Pops up on your buddy's screen")
+                    Text("Swap Kufi links with a colleague")
                         .font(.caption)
-                        .opacity(0.85)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 13, weight: .bold))
-                    .opacity(0.8)
             }
-            .foregroundStyle(.white)
-            .padding(12)
-            .background(LinearGradient.coffee, in: .rect(cornerRadius: 14, style: .continuous))
-            .shadow(color: Color.coffee.opacity(0.35), radius: 8, y: 3)
-            .contentShape(.rect)
+            Button(action: onAdd) {
+                Label("Add a Coffee Buddy…", systemImage: "person.badge.plus")
+            }
+            .buttonStyle(CoffeeCapsuleButtonStyle())
+            .padding(.leading, 52)
         }
-        .buttonStyle(HoverPressStyle())
-        .keyboardShortcut(.defaultAction)
-        .disabled(!isEnabled)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 14, style: .continuous))
     }
 }
 
-private struct WaitingCard: View {
-    let request: CoffeeModel.PendingRequest
+/// Everyone you can ask, each with their own Ask button and waiting state.
+private struct BuddyList: View {
+    @Environment(CoffeeModel.self) private var model
+    let buddies: [Buddy]
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(buddies) { buddy in
+                BuddyPanelRow(
+                    buddy: buddy,
+                    pending: model.pending[buddy.id],
+                    onAsk: { model.askForCoffee(buddy.id) },
+                    onCancel: { model.cancelRequest(buddy.id) }
+                )
+            }
+        }
+        .padding(4)
+        .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 14, style: .continuous))
+    }
+}
+
+private struct BuddyPanelRow: View {
+    let buddy: Buddy
+    let pending: CoffeeModel.PendingRequest?
+    let onAsk: () -> Void
     let onCancel: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Image(systemName: "hourglass")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.coffee)
-                    .symbolEffect(.rotate, options: .repeat(.periodic(delay: 1)))
-                    .frame(width: 40, height: 40)
-                    .background(Color.coffee.opacity(0.15), in: .circle)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Waiting for an answer…")
-                        .font(.system(.headline, design: .rounded))
-                    TimelineView(.periodic(from: .now, by: 15)) { context in
-                        Text("Asked \(RequestPopup.age(of: request.sentAt, now: context.date))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                CountdownBar(start: request.sentAt, end: request.expiresAt)
-                Button("Cancel", action: onCancel)
-                    .buttonStyle(CapsuleButtonStyle())
-                    .fixedSize()
+                BuddyAvatar(buddy: buddy, size: 30)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(buddy.displayName)
+                        .font(.system(.body, design: .rounded, weight: .semibold))
+                        .lineLimit(1)
+                    subtitle
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                trailing
+            }
+            if let pending {
+                CountdownBar(start: pending.sentAt, end: pending.expiresAt)
+                    .padding(.leading, 40)
+                    .transition(.opacity)
             }
         }
-        .padding(12)
-        .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+    }
+
+    @ViewBuilder private var subtitle: some View {
+        if let pending {
+            TimelineView(.periodic(from: .now, by: 15)) { context in
+                Text("Asked \(RequestPopup.age(of: pending.sentAt, now: context.date))")
+            }
+        } else {
+            Text(buddy.statusLine)
+        }
+    }
+
+    @ViewBuilder private var trailing: some View {
+        if pending != nil {
+            Button("Cancel", action: onCancel)
+                .buttonStyle(CapsuleButtonStyle())
+                .fixedSize()
+        } else {
+            Button(action: onAsk) {
+                Label("Ask", systemImage: "cup.and.heat.waves.fill")
+            }
+            .buttonStyle(CoffeeCapsuleButtonStyle())
+            .fixedSize()
+            .help("Ask \(buddy.displayName) for coffee")
+        }
     }
 }
 

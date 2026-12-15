@@ -77,3 +77,22 @@ public struct Channel: Equatable, Sendable {
             }
     }
 }
+
+/// Stored as its invite link, so the saved form stays readable and forward-compatible.
+extension Channel: Codable {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let link = try container.decode(String.self)
+        guard let channel = Channel(string: link) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid channel: \(link)")
+        }
+        self = channel
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(inviteLink)
+    }
+}
+
+extension Channel: Hashable {}

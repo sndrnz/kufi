@@ -2,7 +2,8 @@ import AppKit
 import KufiCore
 import Observation
 
-/// The heart of Kufi: sends and receives coffee requests and drives the UI state.
+/// The heart of Kufi: manages coffee buddies, sends and receives coffee requests and
+/// drives the UI state.
 @MainActor
 @Observable
 final class CoffeeModel {
@@ -14,6 +15,7 @@ final class CoffeeModel {
 
     struct PendingRequest: Equatable {
         let id: String
+        let buddyID: Buddy.ID
         let sentAt: Date
         var expiresAt: Date { sentAt.addingTimeInterval(CoffeeModel.requestLifetime) }
     }
@@ -25,33 +27,66 @@ final class CoffeeModel {
         let date: Date
     }
 
+    enum AddError: LocalizedError {
+        case invalidLink
+        case oldLink
+        case ownLink
+        case alreadyAdded(String)
+        case unreachable(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidLink: "That doesn't look like a Kufi link."
+            case .oldLink: "That link is from an older Kufi. Ask them to update and send you their new link."
+            case .ownLink: "That's your own link. Send it to someone instead."
+            case .alreadyAdded(let name): "\(name) is already your coffee buddy."
+            case .unreachable(let reason): "Couldn't reach their Kufi: \(reason)"
+            }
+        }
+    }
+
     let settings: AppSettings
     let client = NtfyClient()
 
-    /// Our own request that hasn't been answered yet.
-    private(set) var pending: PendingRequest?
+    /// Our own requests that haven't been answered yet, one per buddy.
+    private(set) var pending: [Buddy.ID: PendingRequest] = [:]
     /// Most recent first.
     private(set) var activity: [Activity] = []
     /// Requests that expired on this Mac without an answer; shown as a badge in the menu bar.
     private(set) var unseenMissed = 0
+    /// The selected settings tab, so other places can open the settings on a specific tab.
+    var settingsTab: SettingsTab
+
+    /// A coffee request someone sent us.
+    private struct IncomingRequest {
+        let message: KufiMessage
+        let channel: Channel
+        let sentAt: Date
+        var expiresAt: Date { sentAt.addingTimeInterval(CoffeeModel.requestLifetime) }
+    }
 
     private struct Incoming {
-        let message: KufiMessage
-        let sentAt: Date
+        let request: IncomingRequest
         let timers: Task<Void, Never>
         let isTest: Bool
     }
 
     @ObservationIgnored private let popups = PopupPresenter()
+    /// The request popup currently on screen.
     @ObservationIgnored private var incoming: Incoming?
-    /// All our recent requests (by id → sent date), so late replies from several people still show.
-    @ObservationIgnored private var ownRequests: [String: Date] = [:]
-    @ObservationIgnored private var pendingTimeout: Task<Void, Never>?
+    /// Requests from other buddies that arrived while a popup was already open.
+    @ObservationIgnored private var queued: [IncomingRequest] = []
+    /// All our recent requests (by id), so late replies still show.
+    @ObservationIgnored private var ownRequests: [String: (buddyID: Buddy.ID, sentAt: Date)] = [:]
+    @ObservationIgnored private var pendingTimeouts: [Buddy.ID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var nameChangeHello: Task<Void, Never>?
 
     init(settings: AppSettings = AppSettings()) {
         self.settings = settings
-        client.onEvent = { [weak self] event in self?.handle(event) }
-        settings.onChannelChange = { [weak self] in self?.connect() }
+        settingsTab = settings.isFirstLaunch ? .buddies : .general
+        client.onEvent = { [weak self] event, channel in self?.handle(event, on: channel) }
+        settings.onChannelsChange = { [weak self] in self?.resubscribe() }
+        settings.onNameChange = { [weak self] in self?.scheduleNameChangeHello() }
 
         // Network connections don't survive sleep; reconnect right away on wake.
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -63,51 +98,171 @@ final class CoffeeModel {
 
     func start() {
         connect()
+        // After upgrading from the single-channel version, introduce ourselves once so a
+        // buddy on the new version learns our name (older versions ignore hellos).
+        if let id = settings.migratedBuddyID, let buddy = settings.buddy(id) {
+            sendHello(to: buddy)
+        }
+    }
+
+    /// Catch up on what we missed while the app wasn't running (old requests are
+    /// filtered out by age), or look back 10 minutes on a fresh install.
+    private var since: String {
+        settings.lastEventTime.map(String.init) ?? "10m"
+    }
+
+    /// Your home channel (for "add me" messages) plus every buddy's channel.
+    private var channels: [Channel] {
+        [settings.homeChannel] + settings.buddies.map(\.channel)
     }
 
     private func connect() {
-        guard let channel = settings.channel else {
-            client.stop()
+        client.start(channels: channels, since: since)
+    }
+
+    private func resubscribe() {
+        client.update(channels: channels, since: since)
+    }
+
+    var buddies: [Buddy] { settings.buddies }
+
+    // MARK: - Buddies
+
+    /// Adds the owner of a Kufi link: we both derive the same private channel from our
+    /// keys, and an `add` message on their home channel makes their Kufi add us too.
+    func addBuddy(link text: String) async throws {
+        guard let link = BuddyLink(string: text) else {
+            throw Channel(string: text) != nil ? AddError.oldLink : AddError.invalidLink
+        }
+        let identity = settings.identity
+        guard link.publicKey != identity.publicKey else { throw AddError.ownLink }
+        if let existing = settings.buddy(withKey: link.publicKey) {
+            throw AddError.alreadyAdded(existing.displayName)
+        }
+        guard let channel = identity.pairChannel(with: link.publicKey, server: link.channel.server) else {
+            throw AddError.invalidLink
+        }
+        if let existing = settings.buddy(on: channel) { throw AddError.alreadyAdded(existing.displayName) }
+
+        let message = KufiMessage(kind: .add, requestID: UUID().uuidString, senderID: settings.clientID,
+                                  senderName: settings.displayName, publicKey: Base64URL.encode(identity.publicKey))
+        do {
+            try await client.publish(message, to: link.channel)
+        } catch {
+            throw AddError.unreachable(error.localizedDescription)
+        }
+        // They may have added us in the meantime.
+        guard settings.buddy(withKey: link.publicKey) == nil else { return }
+        settings.addBuddy(Buddy(channel: channel, name: link.name ?? "", peerKey: link.publicKey, origin: .youAdded))
+    }
+
+    /// Someone pasted our link: add them right away and say hello on our new channel.
+    private func handleAdd(_ message: KufiMessage, sentAt date: Date) {
+        let identity = settings.identity
+        guard let keyText = message.publicKey,
+              let key = Base64URL.decode(keyText), key.count == 32,
+              key != identity.publicKey
+        else { return }
+        if let existing = settings.buddy(withKey: key) {
+            // We added each other at the same time; make sure they learn our name.
+            if existing.peerID == nil { sendHello(to: existing) }
             return
         }
-        // Catch up on what we missed while the app wasn't running (old requests are
-        // filtered out by age), or look back 10 minutes on a fresh channel.
-        client.start(channel: channel, since: settings.lastEventID ?? "10m")
+        guard let channel = identity.pairChannel(with: key, server: settings.server),
+              settings.buddy(on: channel) == nil
+        else { return }
+
+        var buddy = Buddy(channel: channel, peerKey: key, origin: .theyAdded, addedAt: date)
+        buddy.learn(from: message)
+        replaceMigratedBuddy(sameAs: &buddy)
+        settings.addBuddy(buddy)
+        sendHello(to: buddy)
+
+        log(.sent, "\(buddy.displayName) added you as a coffee buddy")
+        popups.showToast(badge: .sent, title: "\(buddy.displayName) added you",
+                         subtitle: "You can now ask each other for coffee.", duration: 5)
+    }
+
+    /// The buddy from the old shared channel is the same person as a newly added one
+    /// (same installation id): keep the new channel and drop the old one.
+    private func replaceMigratedBuddy(sameAs buddy: inout Buddy) {
+        guard let peerID = buddy.peerID,
+              let old = settings.buddies.first(where: { $0.origin == .migrated && $0.peerID == peerID && $0.id != buddy.id })
+        else { return }
+        buddy.lastCoffeeAt = buddy.lastCoffeeAt ?? old.lastCoffeeAt
+        forget(old)
+        settings.removeBuddy(old.id)
+    }
+
+    /// Removes a buddy and tells their Kufi, so they disappear on both sides.
+    func removeBuddy(_ id: Buddy.ID) {
+        guard let buddy = settings.buddy(id) else { return }
+        send(.bye, to: buddy.channel)
+        forget(buddy)
+        settings.removeBuddy(id)
+    }
+
+    /// Drops everything in flight with a buddy.
+    private func forget(_ buddy: Buddy) {
+        clearPending(buddy.id)
+        ownRequests = ownRequests.filter { $0.value.buddyID != buddy.id }
+        queued.removeAll { $0.channel == buddy.channel }
+        if let incoming, incoming.request.channel == buddy.channel {
+            closeIncoming()
+            showNextQueued()
+        }
+    }
+
+    private func sendHello(to buddy: Buddy) {
+        send(.hello, to: buddy.channel)
+    }
+
+    /// The name field updates on every keystroke; tell buddies once typing stopped.
+    private func scheduleNameChangeHello() {
+        nameChangeHello?.cancel()
+        nameChangeHello = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, let self else { return }
+            for buddy in settings.buddies {
+                sendHello(to: buddy)
+            }
+        }
     }
 
     // MARK: - Asking
 
     /// - Parameter confirm: show a toast once sent (for the URL/hotkey trigger,
     ///   where the menu bar panel isn't open to show the waiting state).
-    func askForCoffee(confirm: Bool = false) {
-        guard let channel = settings.channel else { return }
-        guard pending == nil else {
+    func askForCoffee(_ buddyID: Buddy.ID, confirm: Bool = false) {
+        guard let buddy = settings.buddy(buddyID) else { return }
+        guard pending[buddyID] == nil else {
             if confirm {
-                popups.showToast(badge: .waiting, title: "Already waiting for an answer")
+                popups.showToast(badge: .waiting, title: "Already waiting for \(buddy.displayName)")
             }
             return
         }
 
-        let request = PendingRequest(id: UUID().uuidString, sentAt: .now)
-        pending = request
-        ownRequests = ownRequests.filter { -$0.value.timeIntervalSinceNow < Self.requestLifetime * 2 }
-        ownRequests[request.id] = request.sentAt
-        pendingTimeout = Task { [weak self] in
+        let request = PendingRequest(id: UUID().uuidString, buddyID: buddyID, sentAt: .now)
+        pending[buddyID] = request
+        ownRequests = ownRequests.filter { -$0.value.sentAt.timeIntervalSinceNow < Self.requestLifetime * 2 }
+        ownRequests[request.id] = (buddyID, request.sentAt)
+        pendingTimeouts[buddyID] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.requestLifetime))
             guard !Task.isCancelled else { return }
-            self?.pendingExpired(request.id)
+            self?.pendingExpired(request)
         }
 
         let message = KufiMessage(kind: .request, requestID: request.id,
                                   senderID: settings.clientID, senderName: settings.displayName)
         Task {
             do {
-                try await client.publish(message, to: channel)
+                try await client.publish(message, to: buddy.channel)
                 if confirm {
-                    popups.showToast(badge: .sent, title: "Coffee request sent", subtitle: "Waiting for an answer…")
+                    popups.showToast(badge: .sent, title: "Coffee request sent to \(buddy.displayName)",
+                                     subtitle: "Waiting for an answer…")
                 }
             } catch {
-                if pending?.id == request.id { clearPending() }
+                if pending[buddyID]?.id == request.id { clearPending(buddyID) }
                 ownRequests.removeValue(forKey: request.id)
                 popups.showToast(badge: .warning, title: "Couldn't send the request",
                                  subtitle: error.localizedDescription, duration: 6)
@@ -115,34 +270,63 @@ final class CoffeeModel {
         }
     }
 
-    func cancelRequest() {
-        guard let request = pending else { return }
-        clearPending()
+    /// For `kufi://coffee?to=Name`. Without a name it asks your only buddy.
+    func askForCoffee(named name: String?) {
+        let candidates = settings.buddies
+        let match: Buddy? = if let name, !name.isEmpty {
+            candidates.first { $0.displayName.localizedCaseInsensitiveCompare(name) == .orderedSame }
+                ?? candidates.first { $0.displayName.localizedStandardContains(name) }
+        } else if candidates.count == 1 {
+            candidates.first
+        } else {
+            nil
+        }
+
+        if let match {
+            askForCoffee(match.id, confirm: true)
+        } else if candidates.isEmpty {
+            popups.showToast(badge: .warning, title: "No coffee buddies yet",
+                             subtitle: "Add someone in Kufi's settings first.")
+        } else if let name, !name.isEmpty {
+            popups.showToast(badge: .warning, title: "No coffee buddy named “\(name)”")
+        } else {
+            popups.showToast(badge: .warning, title: "Who do you want to ask?",
+                             subtitle: "Use kufi://coffee?to=Name with several buddies.", duration: 6)
+        }
+    }
+
+    func cancelRequest(_ buddyID: Buddy.ID) {
+        guard let request = pending[buddyID] else { return }
+        clearPending(buddyID)
         ownRequests.removeValue(forKey: request.id)
-        send(KufiMessage(kind: .cancel, requestID: request.id,
-                         senderID: settings.clientID, senderName: settings.displayName))
+        guard let buddy = settings.buddy(buddyID) else { return }
+        send(.cancel, requestID: request.id, to: buddy.channel)
     }
 
-    private func clearPending() {
-        pending = nil
-        pendingTimeout?.cancel()
-        pendingTimeout = nil
+    private func clearPending(_ buddyID: Buddy.ID) {
+        pending[buddyID] = nil
+        pendingTimeouts.removeValue(forKey: buddyID)?.cancel()
     }
 
-    private func pendingExpired(_ requestID: String) {
-        guard pending?.id == requestID else { return }
-        clearPending()
-        log(.noAnswer, "Nobody answered your coffee request")
-        popups.showMessage(badge: .noAnswer, title: "No answer",
+    private func pendingExpired(_ request: PendingRequest) {
+        guard pending[request.buddyID]?.id == request.id else { return }
+        clearPending(request.buddyID)
+        let name = settings.buddy(request.buddyID)?.displayName ?? Buddy.placeholderName
+        log(.noAnswer, "\(name) didn't answer")
+        popups.showMessage(badge: .noAnswer, title: "No answer from \(name)",
                            subtitle: "Nobody reacted within 10 minutes. Maybe walk over?")
     }
 
-    private func send(_ message: KufiMessage) {
-        guard let channel = settings.channel else { return }
+    private func send(_ kind: KufiMessage.Kind, requestID: String = UUID().uuidString,
+                      answer: CoffeeAnswer? = nil, to channel: Channel) {
+        let message = KufiMessage(kind: kind, requestID: requestID, senderID: settings.clientID,
+                                  senderName: settings.displayName, answer: answer)
         Task {
             do {
                 try await client.publish(message, to: channel)
             } catch {
+                // Hellos and byes are best effort; only answers are worth a notice.
+                guard kind == .reply || kind == .cancel else { return }
                 popups.showToast(badge: .warning, title: "Couldn't send your answer",
                                  subtitle: error.localizedDescription, duration: 6)
             }
@@ -151,52 +335,104 @@ final class CoffeeModel {
 
     // MARK: - Receiving
 
-    private func handle(_ event: NtfyEvent) {
-        settings.lastEventID = event.id
+    private func handle(_ event: NtfyEvent, on channel: Channel) {
+        settings.lastEventTime = max(event.time, settings.lastEventTime ?? 0)
         guard let text = event.message,
               let message = KufiMessage.decode(text),
               message.senderID != settings.clientID
         else { return }
 
+        // Adds and byes change who your buddies are; a replay must never undo later changes.
+        if message.kind == .add || message.kind == .bye,
+           !settings.markHandled(message.requestID) {
+            return
+        }
+
+        if channel == settings.homeChannel {
+            if message.kind == .add { handleAdd(message, sentAt: event.date) }
+            return
+        }
+
+        guard let before = settings.buddy(on: channel) else { return }
+
+        var learned = before
+        let isNewPeer = learned.learn(from: message)
+        if isNewPeer { replaceMigratedBuddy(sameAs: &learned) }
+        settings.updateBuddy(before.id) { $0 = learned }
+        guard let buddy = settings.buddy(before.id) else { return }
+
         switch message.kind {
+        case .add:
+            return
+
+        case .hello:
+            // Answer the first hello from someone new, so they learn our name too.
+            // Their Kufi already knows us by then, so it won't answer back again.
+            if isNewPeer { sendHello(to: buddy) }
+
+        case .bye:
+            forget(buddy)
+            settings.removeBuddy(buddy.id)
+            log(.cancelled, "\(buddy.displayName) removed you as a coffee buddy")
+            popups.showToast(badge: .cancelled, title: "\(buddy.displayName) removed you as a coffee buddy")
+
         case .request:
             let age = Date.now.timeIntervalSince(event.date)
             guard age < Self.requestLifetime,
-                  settings.markRequestHandled(message.requestID)
+                  settings.markHandled(message.requestID)
             else { return }
 
+            let request = IncomingRequest(message: message, channel: channel, sentAt: event.date)
             if settings.isSnoozed {
-                reply(to: message, with: .snoozed)
-                log(.snoozed, "\(message.senderName) asked while you were snoozed")
+                reply(to: request, with: .snoozed)
+                log(.snoozed, "\(buddy.displayName) asked while you were snoozed")
+            } else if incoming == nil {
+                showIncoming(request, isTest: false)
             } else {
-                showIncoming(message, sentAt: event.date, isTest: false)
+                queued.append(request)
             }
 
         case .reply:
-            guard let sentAt = ownRequests[message.requestID],
-                  -sentAt.timeIntervalSinceNow < Self.requestLifetime * 2,
+            guard let own = ownRequests[message.requestID],
+                  own.buddyID == buddy.id,
+                  -own.sentAt.timeIntervalSinceNow < Self.requestLifetime * 2,
                   let answer = message.answer
             else { return }
-            if pending?.id == message.requestID { clearPending() }
-            let title = answer.title(name: message.senderName)
+            if pending[buddy.id]?.id == message.requestID { clearPending(buddy.id) }
+            if answer.isPositive {
+                settings.updateBuddy(buddy.id) { $0.lastCoffeeAt = .now }
+            }
+            let title = answer.title(name: buddy.displayName)
             log(answer.badge, title)
             popups.showMessage(badge: answer.badge, title: title, subtitle: answer.subtitle,
                                sound: answer.isPositive ? "Hero" : "Pop")
 
         case .cancel:
-            guard incoming?.message.requestID == message.requestID else { return }
-            closeIncoming()
-            log(.cancelled, "\(message.senderName) cancelled the coffee")
-            popups.showToast(badge: .cancelled, title: "\(message.senderName) cancelled the coffee")
+            if incoming?.request.message.requestID == message.requestID {
+                closeIncoming()
+                showNextQueued()
+            } else if queued.contains(where: { $0.message.requestID == message.requestID }) {
+                queued.removeAll { $0.message.requestID == message.requestID }
+            } else {
+                return
+            }
+            log(.cancelled, "\(buddy.displayName) cancelled the coffee")
+            popups.showToast(badge: .cancelled, title: "\(buddy.displayName) cancelled the coffee")
         }
     }
 
-    private func showIncoming(_ message: KufiMessage, sentAt: Date, isTest: Bool) {
+    /// The name to show for a request: what we know about the buddy, else what they sent.
+    private func senderName(of request: IncomingRequest) -> String {
+        settings.buddy(on: request.channel)?.displayName ?? request.message.senderName
+    }
+
+    private func showIncoming(_ request: IncomingRequest, isTest: Bool) {
         closeIncoming()
 
-        let requestID = message.requestID
-        let expiresAt = sentAt.addingTimeInterval(Self.requestLifetime)
-        popups.showRequest(senderName: message.senderName, sentAt: sentAt, expiresAt: expiresAt) { [weak self] answer in
+        let requestID = request.message.requestID
+        let expiresAt = request.expiresAt
+        popups.showRequest(senderName: senderName(of: request), sentAt: request.sentAt,
+                           expiresAt: expiresAt) { [weak self] answer in
             self?.answerIncoming(requestID, with: answer)
         }
 
@@ -212,27 +448,46 @@ final class CoffeeModel {
                 if expiresAt.timeIntervalSinceNow > 0 { self?.popups.nag() }
             }
         }
-        incoming = Incoming(message: message, sentAt: sentAt, timers: timers, isTest: isTest)
+        incoming = Incoming(request: request, timers: timers, isTest: isTest)
+    }
+
+    /// Shows the next waiting request; ones that expired meanwhile count as missed.
+    private func showNextQueued() {
+        while incoming == nil, !queued.isEmpty {
+            let next = queued.removeFirst()
+            if next.expiresAt > .now {
+                showIncoming(next, isTest: false)
+            } else {
+                recordAnswer(.missed, to: next)
+            }
+        }
     }
 
     private func answerIncoming(_ requestID: String, with answer: CoffeeAnswer) {
-        guard let current = incoming, current.message.requestID == requestID else { return }
+        guard let current = incoming, current.request.message.requestID == requestID else { return }
         closeIncoming()
-        guard !current.isTest else { return }
+        if !current.isTest {
+            recordAnswer(answer, to: current.request)
+        }
+        showNextQueued()
+    }
 
-        let name = current.message.senderName
+    private func recordAnswer(_ answer: CoffeeAnswer, to request: IncomingRequest) {
+        let name = senderName(of: request)
         if answer == .missed {
             unseenMissed += 1
             log(.missed, "You missed a coffee from \(name)")
         } else {
             log(answer.badge, "You told \(name): \(answer.shortLabel)")
         }
-        reply(to: current.message, with: answer)
+        if answer.isPositive, let buddy = settings.buddy(on: request.channel) {
+            settings.updateBuddy(buddy.id) { $0.lastCoffeeAt = .now }
+        }
+        reply(to: request, with: answer)
     }
 
-    private func reply(to request: KufiMessage, with answer: CoffeeAnswer) {
-        send(KufiMessage(kind: .reply, requestID: request.requestID,
-                         senderID: settings.clientID, senderName: settings.displayName, answer: answer))
+    private func reply(to request: IncomingRequest, with answer: CoffeeAnswer) {
+        send(.reply, requestID: request.message.requestID, answer: answer, to: request.channel)
     }
 
     private func closeIncoming() {
@@ -247,7 +502,9 @@ final class CoffeeModel {
     func showTestPopup() {
         let message = KufiMessage(kind: .request, requestID: "test-\(UUID().uuidString)",
                                   senderID: "test", senderName: "Your coffee buddy")
-        showIncoming(message, sentAt: .now, isTest: true)
+        // The test popup never replies, so the channel is never used.
+        let request = IncomingRequest(message: message, channel: .generate(), sentAt: .now)
+        showIncoming(request, isTest: true)
     }
 
     func snooze(for duration: TimeInterval) {
@@ -268,8 +525,20 @@ final class CoffeeModel {
     }
 
     #if DEBUG
-    func debugSetState(pending: PendingRequest?, activity: [Activity]) {
-        self.pending = pending
+    func debugMutePopups() {
+        popups.isMuted = true
+    }
+
+    var debugHasIncomingRequest: Bool { incoming != nil }
+
+    /// Answers the request popup that's currently open, as if the button was clicked.
+    func debugAnswerIncoming(with answer: CoffeeAnswer) {
+        guard let id = incoming?.request.message.requestID else { return }
+        answerIncoming(id, with: answer)
+    }
+
+    func debugSetState(pending: [PendingRequest], activity: [Activity]) {
+        self.pending = Dictionary(uniqueKeysWithValues: pending.map { ($0.buddyID, $0) })
         self.activity = activity
     }
     #endif

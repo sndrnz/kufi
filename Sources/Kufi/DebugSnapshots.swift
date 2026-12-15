@@ -17,11 +17,27 @@ enum DebugSnapshots {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         _ = NSApplication.shared  // views use NSApp, which doesn't exist yet during App.init
 
-        let defaults = UserDefaults(suiteName: "kufi-snapshots")!
-        defaults.set("Jamie", forKey: "name")
-        let idle = CoffeeModel(settings: AppSettings(defaults: defaults))
-        let busy = CoffeeModel(settings: AppSettings(defaults: defaults))
-        busy.populateForSnapshots()
+        // Separate, throwaway defaults per model; nothing here connects or publishes.
+        func model(_ suite: String, buddies: [Buddy]) -> CoffeeModel {
+            let name = "kufi-snapshots-\(suite)"
+            let defaults = UserDefaults(suiteName: name)!
+            defaults.removePersistentDomain(forName: name)
+            defaults.set("Jamie", forKey: "name")
+            defaults.set("snapshot", forKey: "clientID")
+            let settings = AppSettings(defaults: defaults)
+            buddies.forEach(settings.addBuddy)
+            return CoffeeModel(settings: settings)
+        }
+        let alex = Buddy(channel: .generate(), name: "Alex", peerID: "a", origin: .youAdded,
+                         addedAt: .now.addingTimeInterval(-30 * 86400), lastCoffeeAt: .now.addingTimeInterval(-7200))
+        let sam = Buddy(channel: .generate(), name: "Sam Rivera", peerID: "s", origin: .youAdded,
+                        addedAt: .now.addingTimeInterval(-3 * 86400))
+        let maya = Buddy(channel: .generate(), name: "Maya", peerID: "m", origin: .theyAdded)
+
+        let empty = model("empty", buddies: [])
+        let single = model("single", buddies: [alex])
+        let busy = model("busy", buddies: [alex, sam, maya])
+        busy.populateForSnapshots(waitingFor: sam.id)
 
         let answer = CoffeeAnswer.onMyWay
         let views: [(String, AnyView)] = [
@@ -31,7 +47,8 @@ enum DebugSnapshots {
                                             subtitle: answer.subtitle))),
             ("toast", AnyView(ToastView(badge: .sent, title: "Coffee request sent",
                                         subtitle: "Waiting for an answer…"))),
-            ("panel-idle", AnyView(panel(idle))),
+            ("panel-empty", AnyView(panel(empty))),
+            ("panel-single", AnyView(panel(single))),
             ("panel-busy", AnyView(panel(busy))),
         ]
 
@@ -56,14 +73,15 @@ enum DebugSnapshots {
         }
         // Settings tabs (the window's toolbar can't be rendered offscreen, only the content).
         let panes: [(String, AnyView)] = [
-            ("general", AnyView(GeneralSettingsPane())),
-            ("pairing", AnyView(PairingSettingsPane())),
-            ("about", AnyView(AboutSettingsPane())),
+            ("general", AnyView(GeneralSettingsPane().environment(single))),
+            ("buddies-empty", AnyView(BuddiesSettingsPane().environment(empty))),
+            ("buddies", AnyView(BuddiesSettingsPane().environment(busy))),
+            ("about", AnyView(AboutSettingsPane().environment(single))),
         ]
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             for (pane, view) in panes {
                 let file = directory.appending(path: "settings-\(pane)-\(name).png")
-                renderWindow(view.environment(idle), appearance: appearance, to: file)
+                renderWindow(view, appearance: appearance, to: file)
             }
         }
         exit(0)
@@ -113,9 +131,9 @@ enum DebugSnapshots {
 
 extension CoffeeModel {
     /// Fake state for the snapshots: waiting for an answer, snoozed, some history.
-    func populateForSnapshots() {
+    func populateForSnapshots(waitingFor buddyID: Buddy.ID) {
         debugSetState(
-            pending: PendingRequest(id: "debug", sentAt: .now.addingTimeInterval(-200)),
+            pending: [PendingRequest(id: "debug", buddyID: buddyID, sentAt: .now.addingTimeInterval(-200))],
             activity: [
                 Activity(badge: CoffeeAnswer.onMyWay.badge, text: "Alex is on the way!",
                          date: .now.addingTimeInterval(-3600)),
