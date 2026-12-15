@@ -2,7 +2,7 @@ import Foundation
 import KufiCore
 import Observation
 
-/// Keeps streaming subscriptions to the contacts' ntfy topics open (one connection per
+/// Keeps streaming subscriptions to your home topic and your buddies' topics open (one connection per
 /// server, covering all its topics) and publishes messages to them.
 ///
 /// ntfy sends a `keepalive` line every ~45 s, so a request timeout of 90 s doubles as a

@@ -70,12 +70,18 @@ import Testing
     }
 }
 
-@Suite struct HelloByeTests {
+@Suite struct NewMessageKindTests {
     @Test func roundTrip() {
-        for kind in [KufiMessage.Kind.hello, .bye] {
-            let message = KufiMessage(kind: kind, requestID: "m1", senderID: "s1", senderName: "Alex")
+        for kind in [KufiMessage.Kind.add, .hello, .bye] {
+            let message = KufiMessage(kind: kind, requestID: "m1", senderID: "s1", senderName: "Alex",
+                                      publicKey: kind == .add ? "abc" : nil)
             #expect(KufiMessage.decode(message.encoded()) == message)
         }
+    }
+
+    @Test func omitsMissingPublicKey() {
+        let message = KufiMessage(kind: .request, requestID: "r", senderID: "s", senderName: "n")
+        #expect(!message.encoded().contains("publicKey"))
     }
 
     @Test func unknownKindsAreIgnored() {
@@ -83,15 +89,88 @@ import Testing
     }
 }
 
-@Suite struct ContactTests {
+@Suite struct IdentityTests {
+    @Test func bothSidesFindTheSamePairChannel() throws {
+        let alice = Identity(), bob = Identity()
+        let server = Channel.defaultServer
+        let fromAlice = try #require(alice.pairChannel(with: bob.publicKey, server: server))
+        let fromBob = try #require(bob.pairChannel(with: alice.publicKey, server: server))
+        #expect(fromAlice == fromBob)
+        #expect(Channel.isValidTopic(fromAlice.topic))
+        #expect(!fromAlice.isGuessable)
+
+        let carol = Identity()
+        #expect(alice.pairChannel(with: carol.publicKey, server: server) != fromAlice)
+    }
+
+    @Test func rejectsInvalidPeerKeys() {
+        #expect(Identity().pairChannel(with: Data([1, 2, 3]), server: Channel.defaultServer) == nil)
+    }
+
+    @Test func survivesStorage() throws {
+        let identity = Identity()
+        let restored = try #require(Identity(rawRepresentation: identity.rawRepresentation))
+        #expect(restored.publicKey == identity.publicKey)
+        #expect(restored.homeChannel() == identity.homeChannel())
+    }
+
+    @Test func homeChannelIsAValidTopic() {
+        let channel = Identity().homeChannel()
+        #expect(Channel.isValidTopic(channel.topic))
+        #expect(channel.topic.count == 48)
+    }
+}
+
+@Suite struct BuddyLinkTests {
+    @Test func roundTripWithName() throws {
+        let identity = Identity()
+        let link = BuddyLink(identity: identity, name: " Zoë Müller ")
+        #expect(link.name == "Zoë Müller")
+        #expect(link.link.hasPrefix("https://ntfy.sh/kufi-"))
+        let parsed = try #require(BuddyLink(string: "  \(link.link)\n"))
+        #expect(parsed == link)
+        #expect(parsed.publicKey == identity.publicKey)
+        #expect(parsed.channel == identity.homeChannel())
+    }
+
+    @Test func nameIsOptional() throws {
+        let link = BuddyLink(identity: Identity(), name: "  ")
+        #expect(link.name == nil)
+        #expect(!link.link.contains("?"))
+        #expect(try #require(BuddyLink(string: link.link)).name == nil)
+    }
+
+    @Test func parsesWithoutScheme() throws {
+        let link = BuddyLink(identity: Identity(), name: "Alex")
+        let withoutScheme = link.link.replacingOccurrences(of: "https://", with: "")
+        #expect(try #require(BuddyLink(string: withoutScheme)) == link)
+    }
+
+    @Test func selfHostedServer() throws {
+        let server = URL(string: "http://192.168.1.5:8080/ntfy")!
+        let link = BuddyLink(identity: Identity(), server: server, name: "Alex")
+        let parsed = try #require(BuddyLink(string: link.link))
+        #expect(parsed.channel.server == server)
+    }
+
+    @Test func rejectsOtherLinks() {
+        // An old shared-channel link (random topic, no key).
+        #expect(BuddyLink(string: "https://ntfy.sh/kufi-7MAhGa0l2pwl5zt1LSAjcv") == nil)
+        #expect(BuddyLink(string: "https://ntfy.sh/something") == nil)
+        #expect(BuddyLink(string: "hello") == nil)
+        #expect(BuddyLink(string: "") == nil)
+    }
+}
+
+@Suite struct BuddyTests {
     let channel = Channel(string: "https://ntfy.sh/kufi-abcdefghijklmnopqrstuv")!
 
     @Test func codableRoundTrip() throws {
-        let contact = Contact(channel: channel, name: "Alex", peerID: "p1", status: .connected,
-                              addedAt: Date(timeIntervalSince1970: 1_700_000_000),
-                              lastCoffeeAt: Date(timeIntervalSince1970: 1_700_000_500))
-        let decoded = try #require(Contact.decodeList(Contact.encodeList([contact])))
-        #expect(decoded == [contact])
+        let buddy = Buddy(channel: channel, name: "Alex", peerID: "p1", peerKey: Data([1, 2]),
+                          origin: .theyAdded, addedAt: Date(timeIntervalSince1970: 1_700_000_000),
+                          lastCoffeeAt: Date(timeIntervalSince1970: 1_700_000_500))
+        let decoded = try #require(Buddy.decodeList(Buddy.encodeList([buddy])))
+        #expect(decoded == [buddy])
     }
 
     @Test func storesChannelAsInviteLink() throws {
@@ -100,39 +179,31 @@ import Testing
     }
 
     @Test func migratesLegacyChannel() {
-        let contact = Contact.migrated(from: channel)
-        #expect(contact.channel == channel)
-        #expect(contact.status == .connected)
-        #expect(contact.canAsk)
-        #expect(contact.displayName == Contact.placeholderName)
+        let buddy = Buddy.migrated(from: channel)
+        #expect(buddy.channel == channel)
+        #expect(buddy.origin == .migrated)
+        #expect(buddy.displayName == Buddy.placeholderName)
     }
 
     @Test func learnsFromMessages() {
-        var contact = Contact(channel: channel)
-        #expect(!contact.canAsk)
+        var buddy = Buddy(channel: channel, origin: .youAdded)
 
         let hello = KufiMessage(kind: .hello, requestID: "m1", senderID: "bob", senderName: " Bob ")
-        let first = contact.learn(from: hello)
+        let first = buddy.learn(from: hello)
         #expect(first)
-        #expect(contact.status == .connected)
-        #expect(contact.displayName == "Bob")
-        #expect(contact.peerID == "bob")
+        #expect(buddy.displayName == "Bob")
+        #expect(buddy.peerID == "bob")
 
         // Same peer again (e.g. after renaming): not new, so no hello back.
         let renamed = KufiMessage(kind: .hello, requestID: "m2", senderID: "bob", senderName: "Robert")
-        let again = contact.learn(from: renamed)
+        let again = buddy.learn(from: renamed)
         #expect(!again)
-        #expect(contact.name == "Robert")
+        #expect(buddy.name == "Robert")
 
         // An empty name doesn't wipe the one we know.
         let request = KufiMessage(kind: .request, requestID: "r1", senderID: "bob", senderName: "")
-        contact.learn(from: request)
-        #expect(contact.name == "Robert")
-
-        let bye = KufiMessage(kind: .bye, requestID: "m3", senderID: "bob", senderName: "Robert")
-        contact.learn(from: bye)
-        #expect(contact.status == .removedByPeer)
-        #expect(!contact.canAsk)
+        buddy.learn(from: request)
+        #expect(buddy.name == "Robert")
     }
 }
 

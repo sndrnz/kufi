@@ -274,32 +274,40 @@ struct StatusPill: View {
     }
 }
 
-// MARK: - Contacts
+// MARK: - Buddies
 
-/// Initials on a coffee-colored circle; dimmed while not connected.
-struct ContactAvatar: View {
-    let contact: Contact
+/// Initials on a coffee-colored circle.
+struct BuddyAvatar: View {
+    let buddy: Buddy
     var size: CGFloat = 30
 
     var body: some View {
-        Group {
-            if contact.status == .invited && contact.name.isEmpty {
-                Image(systemName: "person.fill.questionmark")
-                    .font(.system(size: size * 0.42, weight: .semibold))
-            } else {
-                Text(Self.initials(of: contact.displayName))
-                    .font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
-            }
-        }
-        .foregroundStyle(.white)
-        .frame(width: size, height: size)
-        .background(LinearGradient.coffee, in: .circle)
-        .saturation(contact.canAsk ? 1 : 0)
-        .opacity(contact.canAsk ? 1 : 0.6)
+        Text(Self.initials(of: buddy.displayName))
+            .font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(LinearGradient.coffee, in: .circle)
     }
 
     static func initials(of name: String) -> String {
         let words = name.split(separator: " ").prefix(2)
         return words.compactMap(\.first).map(String.init).joined().uppercased()
+    }
+}
+
+extension Buddy {
+    /// "Last coffee 2 hours ago", "Added you today", "Added 12 Dec".
+    var statusLine: String {
+        if let lastCoffeeAt {
+            return "Last coffee \(lastCoffeeAt.formatted(.relative(presentation: .named)))"
+        }
+        let when = Calendar.current.isDateInToday(addedAt)
+            ? "today"
+            : addedAt.formatted(.dateTime.day().month())
+        return switch origin {
+        case .theyAdded: "Added you \(when)"
+        case .youAdded: "Added \(when)"
+        case .migrated: "Your coffee buddy"
+        }
     }
 }

@@ -18,26 +18,25 @@ enum DebugSnapshots {
         _ = NSApplication.shared  // views use NSApp, which doesn't exist yet during App.init
 
         // Separate, throwaway defaults per model; nothing here connects or publishes.
-        func model(_ suite: String, contacts: [Contact]) -> CoffeeModel {
+        func model(_ suite: String, buddies: [Buddy]) -> CoffeeModel {
             let name = "kufi-snapshots-\(suite)"
             let defaults = UserDefaults(suiteName: name)!
             defaults.removePersistentDomain(forName: name)
             defaults.set("Jamie", forKey: "name")
             defaults.set("snapshot", forKey: "clientID")
             let settings = AppSettings(defaults: defaults)
-            contacts.forEach(settings.addContact)
+            buddies.forEach(settings.addBuddy)
             return CoffeeModel(settings: settings)
         }
-        let alex = Contact(channel: .generate(), name: "Alex", peerID: "a", status: .connected,
-                           addedAt: .now.addingTimeInterval(-30 * 86400), lastCoffeeAt: .now.addingTimeInterval(-7200))
-        let sam = Contact(channel: .generate(), name: "Sam Rivera", peerID: "s", status: .connected,
-                          addedAt: .now.addingTimeInterval(-3 * 86400))
-        let invite = Contact(channel: .generate())
-        let gone = Contact(channel: .generate(), name: "Kim", peerID: "k", status: .removedByPeer)
+        let alex = Buddy(channel: .generate(), name: "Alex", peerID: "a", origin: .youAdded,
+                         addedAt: .now.addingTimeInterval(-30 * 86400), lastCoffeeAt: .now.addingTimeInterval(-7200))
+        let sam = Buddy(channel: .generate(), name: "Sam Rivera", peerID: "s", origin: .youAdded,
+                        addedAt: .now.addingTimeInterval(-3 * 86400))
+        let maya = Buddy(channel: .generate(), name: "Maya", peerID: "m", origin: .theyAdded)
 
-        let empty = model("empty", contacts: [])
-        let single = model("single", contacts: [alex])
-        let busy = model("busy", contacts: [alex, sam, invite, gone])
+        let empty = model("empty", buddies: [])
+        let single = model("single", buddies: [alex])
+        let busy = model("busy", buddies: [alex, sam, maya])
         busy.populateForSnapshots(waitingFor: sam.id)
 
         let answer = CoffeeAnswer.onMyWay
@@ -75,8 +74,8 @@ enum DebugSnapshots {
         // Settings tabs (the window's toolbar can't be rendered offscreen, only the content).
         let panes: [(String, AnyView)] = [
             ("general", AnyView(GeneralSettingsPane().environment(single))),
-            ("contacts-empty", AnyView(ContactsSettingsPane().environment(empty))),
-            ("contacts", AnyView(ContactsSettingsPane().environment(busy))),
+            ("buddies-empty", AnyView(BuddiesSettingsPane().environment(empty))),
+            ("buddies", AnyView(BuddiesSettingsPane().environment(busy))),
             ("about", AnyView(AboutSettingsPane().environment(single))),
         ]
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
@@ -132,9 +131,9 @@ enum DebugSnapshots {
 
 extension CoffeeModel {
     /// Fake state for the snapshots: waiting for an answer, snoozed, some history.
-    func populateForSnapshots(waitingFor contactID: Contact.ID) {
+    func populateForSnapshots(waitingFor buddyID: Buddy.ID) {
         debugSetState(
-            pending: [PendingRequest(id: "debug", contactID: contactID, sentAt: .now.addingTimeInterval(-200))],
+            pending: [PendingRequest(id: "debug", buddyID: buddyID, sentAt: .now.addingTimeInterval(-200))],
             activity: [
                 Activity(badge: CoffeeAnswer.onMyWay.badge, text: "Alex is on the way!",
                          date: .now.addingTimeInterval(-3600)),

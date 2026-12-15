@@ -7,12 +7,15 @@ import SwiftUI
 final class PopupPresenter {
     private var requestPanel: FloatingPanel?
     private var transientPanels: [FloatingPanel] = []
+    /// Shows nothing and plays no sound (debug self-test).
+    var isMuted = false
 
     func showRequest(
         senderName: String, sentAt: Date, expiresAt: Date,
         onAnswer: @escaping (CoffeeAnswer) -> Void
     ) {
         closeRequest()
+        guard !isMuted else { return }
         let panel = FloatingPanel(placement: .center) {
             RequestPopup(senderName: senderName, sentAt: sentAt, expiresAt: expiresAt, onAnswer: onAnswer)
         }
@@ -36,6 +39,7 @@ final class PopupPresenter {
 
     /// A centered card, e.g. your buddy's answer. Click to dismiss.
     func showMessage(badge: Badge, title: String, subtitle: String?, sound: String? = nil, duration: TimeInterval = 8) {
+        guard !isMuted else { return }
         var panelRef: FloatingPanel?
         let panel = FloatingPanel(placement: .center) {
             MessagePopup(badge: badge, title: title, subtitle: subtitle)
@@ -50,6 +54,7 @@ final class PopupPresenter {
 
     /// A small notice in the lower third of the screen.
     func showToast(badge: Badge, title: String, subtitle: String? = nil, duration: TimeInterval = 3.5) {
+        guard !isMuted else { return }
         var panelRef: FloatingPanel?
         let panel = FloatingPanel(placement: .lowerThird) {
             ToastView(badge: badge, title: title, subtitle: subtitle)

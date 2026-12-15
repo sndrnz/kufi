@@ -32,24 +32,15 @@ struct MenuBarPanel: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        let contacts = model.contacts
+        let buddies = model.buddies
 
         VStack(alignment: .leading, spacing: 14) {
             header
 
-            if contacts.isEmpty {
-                NoContactsCard { showSettings(on: .contacts) }
-            } else if contacts.count == 1, let contact = contacts.first, contact.canAsk {
-                // With one contact, keep the big button.
-                if let pending = model.pending[contact.id] {
-                    WaitingCard(name: contact.displayName, request: pending) { model.cancelRequest(contact.id) }
-                        .transition(.blurReplace)
-                } else {
-                    AskButton(name: contact.displayName) { model.askForCoffee(contact.id) }
-                        .transition(.blurReplace)
-                }
+            if buddies.isEmpty {
+                NoBuddiesCard { showSettings(on: .buddies) }
             } else {
-                ContactList(contacts: contacts)
+                BuddyList(buddies: buddies)
             }
 
             if model.settings.isSnoozed, let until = model.settings.snoozedUntil {
@@ -66,7 +57,7 @@ struct MenuBarPanel: View {
         .padding(14)
         .frame(width: 310)
         .animation(.snappy, value: model.pending)
-        .animation(.snappy, value: contacts)
+        .animation(.snappy, value: buddies)
         .onAppear { model.markMissedSeen() }
     }
 
@@ -88,7 +79,10 @@ struct MenuBarPanel: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            StatusPill(state: model.client.state)
+            // Only worth a mention when something's wrong.
+            if case .retrying = model.client.state {
+                StatusPill(state: model.client.state)
+            }
         }
     }
 
@@ -111,6 +105,14 @@ struct MenuBarPanel: View {
             }
             Spacer()
             Button {
+                showSettings(on: .buddies)
+            } label: {
+                Image(systemName: "person.badge.plus")
+            }
+            .buttonStyle(IconButtonStyle())
+            .help("Add a coffee buddy")
+
+            Button {
                 showSettings()
             } label: {
                 Image(systemName: "gearshape")
@@ -131,79 +133,8 @@ struct MenuBarPanel: View {
     }
 }
 
-private struct AskButton: View {
-    let name: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: "cup.and.heat.waves.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .frame(width: 40, height: 40)
-                    .background(.white.opacity(0.18), in: .circle)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Ask for Coffee")
-                        .font(.system(.headline, design: .rounded))
-                    Text("Pops up on \(name)'s screen")
-                        .font(.caption)
-                        .opacity(0.85)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 13, weight: .bold))
-                    .opacity(0.8)
-            }
-            .foregroundStyle(.white)
-            .padding(12)
-            .background(LinearGradient.coffee, in: .rect(cornerRadius: 14, style: .continuous))
-            .shadow(color: Color.coffee.opacity(0.35), radius: 8, y: 3)
-            .contentShape(.rect)
-        }
-        .buttonStyle(HoverPressStyle())
-        .keyboardShortcut(.defaultAction)
-    }
-}
-
-private struct WaitingCard: View {
-    let name: String
-    let request: CoffeeModel.PendingRequest
-    let onCancel: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Image(systemName: "hourglass")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.coffee)
-                    .symbolEffect(.rotate, options: .repeat(.periodic(delay: 1)))
-                    .frame(width: 40, height: 40)
-                    .background(Color.coffee.opacity(0.15), in: .circle)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Waiting for \(name)…")
-                        .font(.system(.headline, design: .rounded))
-                    TimelineView(.periodic(from: .now, by: 15)) { context in
-                        Text("Asked \(RequestPopup.age(of: request.sentAt, now: context.date))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 10) {
-                CountdownBar(start: request.sentAt, end: request.expiresAt)
-                Button("Cancel", action: onCancel)
-                    .buttonStyle(CapsuleButtonStyle())
-                    .fixedSize()
-            }
-        }
-        .padding(12)
-        .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 14, style: .continuous))
-    }
-}
-
 /// Shown when there's nobody to ask yet.
-private struct NoContactsCard: View {
+private struct NoBuddiesCard: View {
     let onAdd: () -> Void
 
     var body: some View {
@@ -215,15 +146,15 @@ private struct NoContactsCard: View {
                     .frame(width: 40, height: 40)
                     .background(Color.coffee.opacity(0.15), in: .circle)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("No contacts yet")
+                    Text("No coffee buddies yet")
                         .font(.system(.headline, design: .rounded))
-                    Text("Add someone to ask them for coffee")
+                    Text("Swap Kufi links with a colleague")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }
-            Button("Add a Contact…", action: onAdd)
+            Button("Add a Coffee Buddy…", action: onAdd)
                 .buttonStyle(CapsuleButtonStyle(tint: .coffee))
         }
         .padding(12)
@@ -233,18 +164,18 @@ private struct NoContactsCard: View {
 }
 
 /// Everyone you can ask, each with their own Ask button and waiting state.
-private struct ContactList: View {
+private struct BuddyList: View {
     @Environment(CoffeeModel.self) private var model
-    let contacts: [Contact]
+    let buddies: [Buddy]
 
     var body: some View {
         VStack(spacing: 2) {
-            ForEach(contacts) { contact in
-                ContactPanelRow(
-                    contact: contact,
-                    pending: model.pending[contact.id],
-                    onAsk: { model.askForCoffee(contact.id) },
-                    onCancel: { model.cancelRequest(contact.id) }
+            ForEach(buddies) { buddy in
+                BuddyPanelRow(
+                    buddy: buddy,
+                    pending: model.pending[buddy.id],
+                    onAsk: { model.askForCoffee(buddy.id) },
+                    onCancel: { model.cancelRequest(buddy.id) }
                 )
             }
         }
@@ -253,8 +184,8 @@ private struct ContactList: View {
     }
 }
 
-private struct ContactPanelRow: View {
-    let contact: Contact
+private struct BuddyPanelRow: View {
+    let buddy: Buddy
     let pending: CoffeeModel.PendingRequest?
     let onAsk: () -> Void
     let onCancel: () -> Void
@@ -262,9 +193,9 @@ private struct ContactPanelRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                ContactAvatar(contact: contact, size: 30)
+                BuddyAvatar(buddy: buddy, size: 30)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(contact.status == .invited && contact.name.isEmpty ? "New invite" : contact.displayName)
+                    Text(buddy.displayName)
                         .font(.system(.body, design: .rounded, weight: .semibold))
                         .lineLimit(1)
                     subtitle
@@ -288,19 +219,10 @@ private struct ContactPanelRow: View {
     @ViewBuilder private var subtitle: some View {
         if let pending {
             TimelineView(.periodic(from: .now, by: 15)) { context in
-                Text("Waiting · asked \(RequestPopup.age(of: pending.sentAt, now: context.date))")
+                Text("Asked \(RequestPopup.age(of: pending.sentAt, now: context.date))")
             }
         } else {
-            switch contact.status {
-            case .invited: Text("Waiting to connect")
-            case .removedByPeer: Text("Removed you")
-            case .connected:
-                if let last = contact.lastCoffeeAt {
-                    Text("Last coffee \(last.formatted(.relative(presentation: .named)))")
-                } else {
-                    Text("Connected")
-                }
-            }
+            Text(buddy.statusLine)
         }
     }
 
@@ -309,7 +231,7 @@ private struct ContactPanelRow: View {
             Button("Cancel", action: onCancel)
                 .buttonStyle(CapsuleButtonStyle())
                 .fixedSize()
-        } else if contact.canAsk {
+        } else {
             Button(action: onAsk) {
                 Label("Ask", systemImage: "cup.and.heat.waves.fill")
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
@@ -321,7 +243,7 @@ private struct ContactPanelRow: View {
             }
             .buttonStyle(HoverPressStyle(cornerRadius: 20))
             .fixedSize()
-            .help("Ask \(contact.displayName) for coffee")
+            .help("Ask \(buddy.displayName) for coffee")
         }
     }
 }

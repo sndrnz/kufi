@@ -8,6 +8,7 @@ struct KufiApp: App {
     init() {
         #if DEBUG
         DebugSnapshots.runIfRequested()
+        DebugSelfTest.runIfRequested()
         #endif
     }
 
@@ -27,7 +28,7 @@ struct KufiApp: App {
                 .environment(model)
         }
         .restorationBehavior(.disabled)
-        // Open the settings on first launch so you can add your first contact.
+        // Open the settings on first launch so you can add your first coffee buddy.
         .defaultLaunchBehavior(model.settings.isFirstLaunch ? .presented : .suppressed)
     }
 }
@@ -41,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// `open kufi://coffee?to=Name` asks someone for coffee (handy for Raycast/Alfred/Shortcuts
-    /// hotkeys). Without `to`, it asks your only contact.
+    /// hotkeys). Without `to`, it asks your only coffee buddy.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where url.scheme == Bundle.main.kufiURLScheme && url.host() == "coffee" {
             let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?

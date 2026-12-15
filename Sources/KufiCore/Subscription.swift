@@ -1,7 +1,7 @@
 import Foundation
 
 /// One streaming connection to an ntfy server. ntfy can stream several topics over a
-/// single connection (`/topic1,topic2/json`), so all contacts on the same server share one.
+/// single connection (`/topic1,topic2/json`), so all buddies on the same server share one.
 public struct Subscription: Equatable, Sendable {
     public let server: URL
     /// Sorted and de-duplicated.

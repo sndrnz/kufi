@@ -5,7 +5,7 @@ import SwiftUI
 
 enum SettingsTab: Hashable {
     case general
-    case contacts
+    case buddies
     case about
 }
 
@@ -20,8 +20,8 @@ struct SettingsView: View {
             Tab("General", systemImage: "gearshape", value: .general) {
                 GeneralSettingsPane()
             }
-            Tab("Contacts", systemImage: "person.2", value: .contacts) {
-                ContactsSettingsPane()
+            Tab("Coffee Buddies", systemImage: "person.2", value: .buddies) {
+                BuddiesSettingsPane()
             }
             Tab("About", systemImage: "info.circle", value: .about) {
                 AboutSettingsPane()
@@ -48,7 +48,7 @@ struct GeneralSettingsPane: View {
 
         SettingsPane {
             SettingsSection("Profile") {
-                SettingsRow("Your name", subtitle: "Shown on your contacts' popups") {
+                SettingsRow("Your name", subtitle: "Shown on your coffee buddies' popups") {
                     InsetTextField(prompt: "Name", text: $settings.name)
                         .frame(width: 180)
                 }
@@ -72,7 +72,7 @@ struct GeneralSettingsPane: View {
             }
 
             SettingsSection("Popup") {
-                SettingsRow("Test popup", subtitle: "See what your contacts see") {
+                SettingsRow("Test popup", subtitle: "See what your coffee buddies see") {
                     Button("Show") { model.showTestPopup() }
                 }
             }
@@ -94,229 +94,135 @@ struct GeneralSettingsPane: View {
     }
 }
 
-struct ContactsSettingsPane: View {
+struct BuddiesSettingsPane: View {
     @Environment(CoffeeModel.self) private var model
 
-    @State private var joinDraft = ""
-    @State private var joinError: String?
-    @State private var copiedContactID: Contact.ID?
-
-    private var joinChannel: Channel? { Channel(string: joinDraft) }
+    @State private var addDraft = ""
+    @State private var addError: String?
+    @State private var isAdding = false
+    @State private var copied = false
 
     var body: some View {
-        let contacts = model.contacts
+        let buddies = model.buddies
 
         SettingsPane {
-            if contacts.isEmpty {
-                emptyHint
-            }
-
             SettingsSection(
-                "Contacts",
-                footer: "Each contact has their own private link. Anyone who knows it can send you coffee requests, so only share it with that person."
+                "Your Kufi link",
+                footer: "Give it to anyone you'd like to have coffee with. They paste it into their Kufi."
             ) {
-                if contacts.isEmpty {
-                    SettingsRow("No contacts yet", subtitle: "Invite someone or join their link below") {
-                        EmptyView()
-                    }
-                } else {
-                    ForEach(Array(contacts.enumerated()), id: \.element.id) { index, contact in
-                        if index > 0 { SettingsDivider() }
-                        ContactSettingsRow(
-                            contact: contact,
-                            copied: copiedContactID == contact.id,
-                            onCopy: { copyLink(of: contact) },
-                            onRemove: { model.removeContact(contact.id) }
-                        )
+                SettingsBlock {
+                    HStack(spacing: 10) {
+                        Text(model.settings.buddyLink.link)
+                            .font(.system(.callout, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .insetField()
+                        Button(action: copyLink) {
+                            Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                                .contentTransition(.symbolEffect(.replace))
+                                .frame(minWidth: 64)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.coffee)
                     }
                 }
             }
 
-            SettingsSection("Add a contact") {
-                SettingsRow("Invite someone", subtitle: "Creates a private link and copies it") {
-                    Button("Create Link") { copyLink(of: model.createInvite()) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.coffee)
-                }
-
-                SettingsDivider()
-
-                SettingsRow("Join with a link", subtitle: "Paste the link someone sent you") {
-                    Button("Join", action: join)
-                        .buttonStyle(.borderedProminent)
-                        .tint(.coffee)
-                        .disabled(joinChannel == nil)
-                } below: {
+            SettingsSection("Add a coffee buddy") {
+                SettingsBlock {
                     VStack(alignment: .leading, spacing: 6) {
-                        InsetTextField(prompt: "https://ntfy.sh/kufi-…", text: $joinDraft, monospaced: true)
-                            .onSubmit(join)
-                            .onChange(of: joinDraft) { joinError = nil }
-                        if let joinError {
-                            Label(joinError, systemImage: "exclamationmark.triangle.fill")
+                        HStack(spacing: 10) {
+                            InsetTextField(prompt: "Paste their Kufi link", text: $addDraft, monospaced: true)
+                                .onSubmit(add)
+                                .onChange(of: addDraft) { addError = nil }
+                            Button(action: add) {
+                                Text("Add").frame(minWidth: 64)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.coffee)
+                            .disabled(addDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isAdding)
+                        }
+                        if let addError {
+                            Label(addError, systemImage: "exclamationmark.triangle.fill")
                                 .font(.caption)
                                 .foregroundStyle(.red)
-                        } else if !joinDraft.isEmpty && joinChannel == nil {
-                            Label("That doesn't look like a Kufi link.", systemImage: "exclamationmark.triangle.fill")
-                                .font(.caption)
-                                .foregroundStyle(.red)
-                        } else if let joinChannel, joinChannel.isGuessable {
-                            Label("Short channel names are easy to guess.", systemImage: "exclamationmark.triangle.fill")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
             }
 
-            SettingsSection("Connection") {
-                SettingsRow("Server", subtitle: servers) {
-                    StatusPill(state: model.client.state)
+            SettingsSection("Your coffee buddies") {
+                if buddies.isEmpty {
+                    SettingsRow("No coffee buddies yet", subtitle: "Paste someone's link above, or send them yours") {
+                        EmptyView()
+                    }
+                } else {
+                    ForEach(Array(buddies.enumerated()), id: \.element.id) { index, buddy in
+                        if index > 0 { SettingsDivider() }
+                        BuddySettingsRow(buddy: buddy) { model.removeBuddy(buddy.id) }
+                    }
                 }
             }
         }
     }
 
-    private var servers: String {
-        let hosts = model.contacts.compactMap { $0.channel.server.host() }
-        let unique = hosts.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        return unique.isEmpty ? "Connects once you add a contact" : unique.joined(separator: ", ")
-    }
-
-    private var emptyHint: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "person.2.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(LinearGradient.coffee, in: .circle)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Add your first coffee buddy")
-                    .font(.headline)
-                Text("Click “Create Link” and send the link to them, or paste a link someone sent you under “Join with a link”.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.coffee.opacity(0.14), in: .rect(cornerRadius: 12, style: .continuous))
-    }
-
-    private func copyLink(of contact: Contact) {
+    private func copyLink() {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(contact.channel.inviteLink, forType: .string)
-        withAnimation { copiedContactID = contact.id }
+        NSPasteboard.general.setString(model.settings.buddyLink.link, forType: .string)
+        withAnimation { copied = true }
         Task {
             try? await Task.sleep(for: .seconds(1.5))
-            withAnimation { if copiedContactID == contact.id { copiedContactID = nil } }
+            withAnimation { copied = false }
         }
     }
 
-    private func join() {
-        guard let channel = joinChannel else { return }
-        do {
-            try model.join(channel)
-            joinDraft = ""
-        } catch {
-            joinError = error.localizedDescription
+    private func add() {
+        let text = addDraft
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isAdding else { return }
+        isAdding = true
+        Task {
+            defer { isAdding = false }
+            do {
+                try await model.addBuddy(link: text)
+                addDraft = ""
+            } catch {
+                addError = error.localizedDescription
+            }
         }
     }
 }
 
-/// One contact in the settings: who, since when, and actions.
-private struct ContactSettingsRow: View {
-    let contact: Contact
-    let copied: Bool
-    let onCopy: () -> Void
+/// One buddy in the settings: who, since when, and Remove.
+private struct BuddySettingsRow: View {
+    let buddy: Buddy
     let onRemove: () -> Void
 
     @State private var confirmRemove = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                ContactAvatar(contact: contact, size: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(contact.status == .removedByPeer ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                }
-                Spacer(minLength: 12)
-                trailing
-            }
-            if contact.status == .invited {
-                Text(contact.channel.inviteLink)
-                    .font(.system(.caption, design: .monospaced))
+        HStack(spacing: 10) {
+            BuddyAvatar(buddy: buddy, size: 30)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(buddy.displayName)
+                Text(buddy.statusLine)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .insetField()
             }
+            Spacer(minLength: 12)
+            Button("Remove") { confirmRemove = true }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .confirmationDialog("Remove \(title)?", isPresented: $confirmRemove) {
+        .confirmationDialog("Remove \(buddy.displayName)?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive, action: onRemove)
         } message: {
-            Text(contact.status == .removedByPeer
-                 ? "They already removed you."
-                 : "Neither of you can send coffee requests on this link anymore.")
+            Text("You'll disappear from their Kufi too. You can add each other again any time.")
         }
-    }
-
-    private var title: String {
-        contact.status == .invited && contact.name.isEmpty ? "New invite" : contact.displayName
-    }
-
-    private var subtitle: String {
-        switch contact.status {
-        case .invited:
-            "Waiting to connect · send them the link"
-        case .removedByPeer:
-            "Removed you as a contact"
-        case .connected:
-            if let last = contact.lastCoffeeAt {
-                "Last coffee \(last.formatted(.relative(presentation: .named)))"
-            } else {
-                "Connected since \(contact.addedAt.formatted(.dateTime.day().month()))"
-            }
-        }
-    }
-
-    @ViewBuilder private var trailing: some View {
-        switch contact.status {
-        case .invited:
-            HStack(spacing: 6) {
-                Button(action: onCopy) {
-                    Label(copied ? "Copied" : "Copy Link", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                removeMenu
-            }
-        case .connected:
-            removeMenu
-        case .removedByPeer:
-            Button("Remove") { onRemove() }
-        }
-    }
-
-    private var removeMenu: some View {
-        Menu {
-            Button("Copy Link", systemImage: "doc.on.doc", action: onCopy)
-            Divider()
-            Button("Remove…", systemImage: "person.badge.minus", role: .destructive) { confirmRemove = true }
-        } label: {
-            Image(systemName: "ellipsis")
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("More")
     }
 }
 
@@ -455,6 +361,18 @@ struct SettingsRow<Trailing: View, Below: View>: View {
 extension SettingsRow where Below == EmptyView {
     init(_ title: String, subtitle: String? = nil, @ViewBuilder trailing: () -> Trailing) {
         self.init(title, subtitle: subtitle, trailing: trailing) { EmptyView() }
+    }
+}
+
+/// A card row without a label, for a single full-width control.
+struct SettingsBlock<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
