@@ -17,6 +17,7 @@ Built with SwiftUI (`MenuBarExtra`, `Settings`, `@Observable`) and the macOS 26 
 Requires macOS 26 (Tahoe) or later. Install with [Homebrew](https://brew.sh):
 
 ```bash
+brew trust sndrnz/tap   # Homebrew 7+ only loads casks from taps you've trusted
 brew install sndrnz/tap/kufi
 open -a Kufi
 ```
@@ -114,6 +115,6 @@ docker stop kufi-ntfy
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-The [release workflow](.github/workflows/release.yml) runs the tests, builds `Kufi-0.2.0.zip` with that version in `Info.plist`, renders the cask and checks it with `brew style`, then publishes the GitHub release and updates `Casks/kufi.rb` in the tap. If the check fails, nothing is published. Users get it with their next `brew upgrade`.
+The [release workflow](.github/workflows/release.yml) runs the tests, builds `Kufi-0.2.0.zip` with that version in `Info.plist`, renders the cask and checks it with `brew style`, then publishes the GitHub release and updates `Casks/kufi.rb` in the tap. If the check fails, nothing is published. Users get it with their next `brew upgrade`. If a later step fails, fix the cause and re-run the workflow: it keeps a zip that's already on the release (and uses its checksum) and skips steps that are already done.
 
-It needs a repository secret `TAP_GITHUB_TOKEN`: a fine-grained token with **Contents: read and write** on `sndrnz/homebrew-tap` only.
+The tap repo needs at least one commit on `main`, and this repo needs a secret `TAP_GITHUB_TOKEN`: a fine-grained token with **Contents: read and write** on `sndrnz/homebrew-tap` only.
