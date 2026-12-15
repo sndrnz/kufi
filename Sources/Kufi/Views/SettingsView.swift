@@ -252,9 +252,9 @@ struct AboutSettingsPane: View {
                 }
                 SettingsDivider()
                 SettingsRow("Hotkey", subtitle: "Bind this URL to a shortcut in Raycast, Alfred or Shortcuts") {
-                    Button(copiedURL ? "Copied" : "Copy kufi://coffee") {
+                    Button(copiedURL ? "Copied" : "Copy \(Bundle.main.coffeeURL)") {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString("kufi://coffee", forType: .string)
+                        NSPasteboard.general.setString(Bundle.main.coffeeURL, forType: .string)
                         copiedURL = true
                         Task {
                             try? await Task.sleep(for: .seconds(1.5))

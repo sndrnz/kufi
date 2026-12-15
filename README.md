@@ -31,10 +31,10 @@ Update with `brew upgrade kufi` (or a plain `brew upgrade`). Homebrew quits Kufi
 Requires Xcode 26 or later (or at least its command line tools: `xcode-select --install`).
 
 ```bash
-./scripts/build-app.sh --install   # builds, copies to /Applications and launches
+./scripts/build-app.sh --release --install   # builds, copies to /Applications and launches
 ```
 
-Without `--install` it only builds `build/Kufi.app` and `build/Kufi.zip`. If you send that zip to someone, macOS will refuse to open it at first. After unzipping and moving it to `/Applications`, either try to open it once and click **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/Kufi.app`.
+This replaces a Kufi installed with Homebrew, so use one or the other. Without `--install` it only builds `build/Kufi.app` and `build/Kufi.zip`. If you send that zip to someone, macOS will refuse to open it at first. After unzipping and moving it to `/Applications`, either try to open it once and click **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/Kufi.app`.
 
 ## Pairing
 
@@ -78,6 +78,11 @@ swift build          # debug build
 swift test           # unit tests (message format, ntfy parsing, invite links)
 open Package.swift   # work in Xcode, with SwiftUI previews for the popups
 
+# "Kufi Dev.app" (bundle id dev.sndrnz.Kufi.dev, URL kufi-dev://coffee) with its own settings
+# and channel, to run next to the installed Kufi. --install copies it to /Applications.
+# Add --release for the real Kufi.app and Kufi.zip (see "Build from source").
+./scripts/build-app.sh --install
+
 # Render the popups, the menu bar panel and the settings window to PNGs (light + dark).
 # Glass/materials can't be rendered offscreen, so cards are drawn solid.
 KUFI_SNAPSHOT_DIR=/tmp/kufi-shots swift run Kufi
@@ -88,7 +93,7 @@ KUFI_SNAPSHOT_DIR=/tmp/kufi-shots swift run Kufi
 - `Sources/Kufi/CoffeeModel.swift`: the app logic (asking, answering, timeouts, snooze)
 - `Sources/Kufi/Views`: SwiftUI views (menu bar panel, popups, settings, theme)
 - `Sources/Kufi/FloatingPanel.swift`: the one AppKit piece; SwiftUI can't create a window that floats over full-screen apps without stealing focus
-- `scripts/build-app.sh`: universal (Apple silicon + Intel) `.app` bundle, ad-hoc signed
+- `scripts/build-app.sh`: universal (Apple silicon + Intel) `.app` bundle, ad-hoc signed; `Kufi Dev.app` by default, `Kufi.app` and its zip with `--release`
 - `packaging/kufi.rb`: Homebrew cask template, rendered by `packaging/render-cask.sh` and published to [sndrnz/homebrew-tap](https://github.com/sndrnz/homebrew-tap) on release. Change the cask here, not in the tap: each release overwrites the tap's copy. Pull requests that touch `packaging/` check it with `brew style`; to check locally:
 
   ```bash

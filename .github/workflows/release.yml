@@ -40,7 +40,7 @@ jobs:
         id: build
         run: |
           version="${GITHUB_REF_NAME#v}"
-          VERSION="$version" ./scripts/build-app.sh
+          VERSION="$version" ./scripts/build-app.sh --release
           zip="build/Kufi-$version.zip"
           mv build/Kufi.zip "$zip"
           echo "version=$version" >> "$GITHUB_OUTPUT"
