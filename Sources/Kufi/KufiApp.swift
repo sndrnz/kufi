@@ -42,8 +42,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// `open kufi://coffee` asks for coffee (handy for Raycast/Alfred/Shortcuts hotkeys).
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls where url.scheme == "kufi" && url.host() == "coffee" {
+        for url in urls where url.scheme == Bundle.main.kufiURLScheme && url.host() == "coffee" {
             model.askForCoffee(confirm: true)
         }
     }
+}
+
+extension Bundle {
+    /// The URL scheme from Info.plist: `kufi`, or `kufi-dev` for builds made with
+    /// `scripts/build-app.sh --dev`.
+    var kufiURLScheme: String {
+        let types = object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
+        let schemes = types?.first?["CFBundleURLSchemes"] as? [String]
+        return schemes?.first ?? "kufi"
+    }
+
+    /// The URL that asks for coffee, e.g. `kufi://coffee`.
+    var coffeeURL: String { "\(kufiURLScheme)://coffee" }
 }
