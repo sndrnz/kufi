@@ -10,7 +10,7 @@ final class AppSettings {
         static let name = "name"
         static let buddies = "buddies"
         static let identity = "identity"
-        /// Optional self-hosted ntfy server for your own link (`defaults write dev.kufi.Kufi server …`).
+        /// Optional self-hosted ntfy server for your own link (`defaults write dev.sndrnz.Kufi server …`).
         static let server = "server"
         /// The single shared channel from before buddies; migrated on first launch.
         static let legacyChannel = "channel"

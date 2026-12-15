@@ -67,7 +67,7 @@ Kufi uses [ntfy](https://ntfy.sh), a simple open-source pub/sub service over HTT
 
   `kind` is `request`, `reply` (with an `answer`) or `cancel`. `add` goes to someone's home topic, `hello` tells a buddy your name (after adding or renaming yourself) and `bye` says you removed them.
 
-**Privacy:** Anyone who has your Kufi link can add themselves as your coffee buddy (you'll see them in the list and can remove them), but they can't read your conversations with others. Messages on ntfy.sh aren't encrypted, and Kufi only sends names and coffee requests. If you want more, run your own ntfy server (a single binary or Docker container) and point your link at it with `defaults write dev.kufi.Kufi server https://ntfy.example.com`; plain `http://` works for servers on the local network. Buddies on other servers work too.
+**Privacy:** Anyone who has your Kufi link can add themselves as your coffee buddy (you'll see them in the list and can remove them), but they can't read your conversations with others. Messages on ntfy.sh aren't encrypted, and Kufi only sends names and coffee requests. If you want more, run your own ntfy server (a single binary or Docker container) and point your link at it with `defaults write dev.sndrnz.Kufi server https://ntfy.example.com`; plain `http://` works for servers on the local network. Buddies on other servers work too.
 
 ## Development
 
