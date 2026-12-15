@@ -1,6 +1,8 @@
-<img src="assets/Kufi.png" width="96" height="96" alt="">
+<p align="center">
+  <img src="assets/Kufi.png" width="192" height="192" alt="">
+</p>
 
-# kufi
+# Kufi
 
 A tiny macOS menu bar app for asking your colleagues to grab a coffee. Messages in a chat are easy to ignore; a popup in the middle of the screen isn't.
 
