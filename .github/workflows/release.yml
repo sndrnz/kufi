@@ -1,9 +1,12 @@
 # Push a tag like v0.2.0 to build Kufi, publish a GitHub release with Kufi-0.2.0.zip
 # and update the cask in sndrnz/homebrew-tap.
 #
-# One-time setup: create the public repo sndrnz/homebrew-tap and add a repository
-# secret TAP_GITHUB_TOKEN here (fine-grained token with "Contents: read and write"
-# on sndrnz/homebrew-tap only).
+# One-time setup: create the public repo sndrnz/homebrew-tap with an initial commit on
+# main (checking out an empty repo fails), and add a repository secret TAP_GITHUB_TOKEN
+# here (fine-grained token with "Contents: read and write" on sndrnz/homebrew-tap only).
+#
+# Safe to re-run for the same tag, e.g. after a failure in a later step: an existing
+# release and zip are kept, and an unchanged cask isn't committed again.
 name: Release
 
 on:
@@ -45,23 +48,57 @@ jobs:
           mv build/Kufi.zip "$zip"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "zip=$zip" >> "$GITHUB_OUTPUT"
-          echo "sha256=$(shasum -a 256 "$zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      # On a re-run the release may already have its zip. Never replace it: a rebuild isn't
+      # byte-identical, so its checksum wouldn't match the zip users already downloaded or
+      # the cask in the tap. Use the published zip (and its checksum) instead.
+      - name: Pick zip
+        id: zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT: ${{ steps.build.outputs.zip }}
+        run: |
+          name="$(basename "$BUILT")"
+          # Empty if there's no release yet.
+          assets="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+          if grep -qxF "$name" <<< "$assets"; then
+            echo "$name is already published, using that instead of the new build"
+            gh release download "$GITHUB_REF_NAME" --pattern "$name" --dir build/published
+            zip="build/published/$name"
+            published=true
+          else
+            zip="$BUILT"
+            published=false
+          fi
+          {
+            echo "zip=$zip"
+            echo "published=$published"
+            echo "sha256=$(shasum -a 256 "$zip" | cut -d' ' -f1)"
+          } >> "$GITHUB_OUTPUT"
 
       # Before publishing anything, so a broken template never reaches the tap.
       - name: Render and check cask
         env:
           VERSION: ${{ steps.build.outputs.version }}
-          SHA256: ${{ steps.build.outputs.sha256 }}
+          SHA256: ${{ steps.zip.outputs.sha256 }}
         run: |
           packaging/render-cask.sh "$VERSION" "$SHA256" > build/kufi.rb
           packaging/check-cask.sh build/kufi.rb
 
+      # Creates the release, or on a re-run adds the zip to an existing release without it.
       - name: Publish GitHub release
+        if: steps.zip.outputs.published != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.build.outputs.version }}
+          ZIP: ${{ steps.zip.outputs.zip }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "${{ steps.build.outputs.zip }}" \
-            --title "Kufi ${{ steps.build.outputs.version }}" --generate-notes --verify-tag
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$ZIP"
+          else
+            gh release create "$GITHUB_REF_NAME" "$ZIP" \
+              --title "Kufi $VERSION" --generate-notes --verify-tag
+          fi
 
       - name: Check out tap
         uses: actions/checkout@v7
@@ -80,5 +117,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Casks/kufi.rb
+          if git diff --cached --quiet; then
+            echo "Casks/kufi.rb is already up to date"
+            exit 0
+          fi
           git commit -m "chore(kufi): update to $VERSION"
           git push
