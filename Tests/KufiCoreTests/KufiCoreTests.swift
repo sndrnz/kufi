@@ -269,7 +269,7 @@ import Testing
         var history = CoffeeHistory()
         for (index, kind) in [CoffeeEvent.Kind.youAsked, .youCancelled, .theyAdded, .theyRemoved,
                               .theyAnswered(.cantRightNow), .noAnswer, .theyCancelled,
-                              .youAnswered(.snoozed)].enumerated() {
+                              .youAnswered(.snoozed), .youCalledOff, .theyCalledOff].enumerated() {
             history.record(event(kind, index.isMultiple(of: 2) ? alex : nil, at: Double(index)))
         }
         #expect(try #require(CoffeeHistory.decode(history.encoded())) == history)
@@ -511,5 +511,27 @@ import Testing
         #expect(Homebrew.succeeded(status: "0\n") == true)
         #expect(Homebrew.succeeded(status: "1\n") == false)
         #expect(Homebrew.succeeded(status: "") == false)
+    }
+}
+
+@Suite struct MeetupTests {
+    let answeredAt = Date(timeIntervalSince1970: 1_700_000_000)
+
+    func meetup(delay: TimeInterval = Meetup.delay) -> Meetup {
+        Meetup(requestID: "r", buddyID: UUID(), youAsked: true, answeredAt: answeredAt, delay: delay)
+    }
+
+    @Test func isFiveMinutesAfterTheAnswer() {
+        #expect(meetup().at == answeredAt.addingTimeInterval(5 * 60))
+        #expect(meetup(delay: 3).at == answeredAt.addingTimeInterval(3))
+    }
+
+    @Test func countsDownThenIsDueThenStale() {
+        let meetup = meetup()
+        #expect(meetup.state(at: answeredAt) == .upcoming)
+        #expect(meetup.state(at: meetup.at.addingTimeInterval(-1)) == .upcoming)
+        #expect(meetup.state(at: meetup.at) == .due)
+        #expect(meetup.state(at: meetup.at.addingTimeInterval(Meetup.grace)) == .due)
+        #expect(meetup.state(at: meetup.at.addingTimeInterval(Meetup.grace + 1)) == .stale)
     }
 }

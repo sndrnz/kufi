@@ -21,6 +21,10 @@ public struct CoffeeEvent: Codable, Identifiable, Equatable, Sendable {
         /// You answered their request: `.missed` if the popup expired, `.snoozed` if
         /// Kufi declined it for you while snoozed.
         case youAnswered(CoffeeAnswer)
+        /// You called off a coffee agreed on with "In 5 min".
+        case youCalledOff
+        /// They called off a coffee agreed on with "In 5 min".
+        case theyCalledOff
     }
 
     public var id: UUID

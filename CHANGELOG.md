@@ -13,6 +13,8 @@ Markdown such as **bold** and [links](https://github.com/sndrnz/kufi) works.
 
 ## Unreleased
 
+- **In 5 min means 5 min.** When someone answers **In 5 min**, both of you see the countdown in the menu bar panel, and after five minutes a popup tells you both it's time for coffee. Either of you can **Call Off** the coffee, and the countdown stops on both Macs. The countdown only runs if you both have this version.
+
 ## 0.2.0
 
 - **History per coffee buddy.** Right-click a buddy in the menu bar panel and choose **Show History…**, or click **History** in the settings. Your coffee activity now stays across restarts.
