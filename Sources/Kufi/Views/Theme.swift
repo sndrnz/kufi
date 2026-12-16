@@ -92,8 +92,33 @@ extension CoffeeAnswer {
         case .missed: "Missed"
         }
     }
+}
 
-    var isPositive: Bool { self == .onMyWay || self == .fiveMinutes }
+extension CoffeeEvent {
+    var badge: Badge {
+        switch kind {
+        case .theyAdded: .sent
+        case .theyRemoved, .theyCancelled: .cancelled
+        case .theyAnswered(let answer): answer.badge
+        case .noAnswer: .noAnswer
+        case .youAnswered(.missed): .missed
+        case .youAnswered(let answer): answer.badge
+        }
+    }
+
+    /// - Parameter name: the buddy's name (their current one, if they're still a buddy).
+    func text(name: String) -> String {
+        switch kind {
+        case .theyAdded: "\(name) added you as a coffee buddy"
+        case .theyRemoved: "\(name) removed you as a coffee buddy"
+        case .theyAnswered(let answer): answer.title(name: name)
+        case .noAnswer: "\(name) didn't answer"
+        case .theyCancelled: "\(name) cancelled the coffee"
+        case .youAnswered(.missed): "You missed a coffee from \(name)"
+        case .youAnswered(.snoozed): "\(name) asked while you were snoozed"
+        case .youAnswered(let answer): "You told \(name): \(answer.shortLabel)"
+        }
+    }
 }
 
 // MARK: - Cards

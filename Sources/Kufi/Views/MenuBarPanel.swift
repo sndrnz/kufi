@@ -40,15 +40,19 @@ struct MenuBarPanel: View {
             if buddies.isEmpty {
                 NoBuddiesCard { showSettings(on: .buddies) }
             } else {
-                BuddyList(buddies: buddies)
+                BuddyList(buddies: buddies) { buddy in
+                    model.historyBuddyID = buddy.id
+                    showSettings(on: .buddies)
+                }
             }
 
             if model.settings.isSnoozed, let until = model.settings.snoozedUntil {
                 SnoozeBanner(until: until) { model.resume() }
             }
 
-            if !model.activity.isEmpty {
-                ActivityList(items: model.activity)
+            let recent = model.recentActivity
+            if !recent.isEmpty {
+                ActivityList(items: recent)
             }
 
             Divider()
@@ -172,6 +176,7 @@ private struct NoBuddiesCard: View {
 private struct BuddyList: View {
     @Environment(CoffeeModel.self) private var model
     let buddies: [Buddy]
+    let onShowHistory: (Buddy) -> Void
 
     var body: some View {
         VStack(spacing: 2) {
@@ -182,6 +187,10 @@ private struct BuddyList: View {
                     onAsk: { model.askForCoffee(buddy.id) },
                     onCancel: { model.cancelRequest(buddy.id) }
                 )
+                .contentShape(.rect)
+                .contextMenu {
+                    Button("Show History…", systemImage: "clock.arrow.circlepath") { onShowHistory(buddy) }
+                }
             }
         }
         .padding(4)
@@ -272,8 +281,10 @@ private struct SnoozeBanner: View {
     }
 }
 
+/// The latest coffee events, across all buddies.
 private struct ActivityList: View {
-    let items: [CoffeeModel.Activity]
+    @Environment(CoffeeModel.self) private var model
+    let items: [CoffeeEvent]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -283,17 +294,30 @@ private struct ActivityList: View {
             ForEach(items) { item in
                 HStack(spacing: 8) {
                     BadgeView(badge: item.badge, size: 20)
-                    Text(item.text)
+                    Text(item.text(name: model.name(in: item)))
                         .font(.callout)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 4)
-                    Text(item.date, format: .dateTime.hour().minute())
+                    Text(item.date.activityStamp)
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                         .monospacedDigit()
                 }
             }
         }
+    }
+}
+
+extension Date {
+    /// "14:05" today, "Yesterday", "Mon" within the last week, "12 Dec" before that.
+    var activityStamp: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(self) { return formatted(.dateTime.hour().minute()) }
+        if calendar.isDateInYesterday(self) { return "Yesterday" }
+        if let weekAgo = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: .now)), self >= weekAgo {
+            return formatted(.dateTime.weekday(.abbreviated))
+        }
+        return formatted(.dateTime.day().month(.abbreviated))
     }
 }

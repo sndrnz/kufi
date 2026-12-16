@@ -236,3 +236,73 @@ import Testing
         #expect(Subscription.group([]).isEmpty)
     }
 }
+
+@Suite struct CoffeeHistoryTests {
+    let alex = UUID()
+    let sam = UUID()
+
+    func event(_ kind: CoffeeEvent.Kind, _ buddyID: UUID?, at seconds: TimeInterval) -> CoffeeEvent {
+        CoffeeEvent(kind: kind, buddyID: buddyID, buddyName: "Name",
+                    date: Date(timeIntervalSince1970: 1_700_000_000 + seconds))
+    }
+
+    @Test func keepsNewestFirst() {
+        var history = CoffeeHistory()
+        history.record(event(.theyAdded, alex, at: 0))
+        history.record(event(.noAnswer, alex, at: 20))
+        history.record(event(.theyCancelled, sam, at: 10))
+        #expect(history.events.map(\.kind) == [.noAnswer, .theyCancelled, .theyAdded])
+        #expect(history.recent(2).map(\.kind) == [.noAnswer, .theyCancelled])
+    }
+
+    @Test func filtersByBuddy() {
+        var history = CoffeeHistory()
+        history.record(event(.theyAnswered(.onMyWay), alex, at: 0))
+        history.record(event(.youAnswered(.missed), sam, at: 1))
+        history.record(event(.youAnswered(.fiveMinutes), alex, at: 2))
+        #expect(history.events(with: alex).map(\.kind) == [.youAnswered(.fiveMinutes), .theyAnswered(.onMyWay)])
+        #expect(history.events(with: alex).count(where: \.isCoffee) == 2)
+        #expect(history.events(with: sam).count(where: \.isCoffee) == 0)
+    }
+
+    @Test func codableRoundTrip() throws {
+        var history = CoffeeHistory()
+        for (index, kind) in [CoffeeEvent.Kind.theyAdded, .theyRemoved, .theyAnswered(.cantRightNow), .noAnswer,
+                              .theyCancelled, .youAnswered(.snoozed)].enumerated() {
+            history.record(event(kind, index.isMultiple(of: 2) ? alex : nil, at: Double(index)))
+        }
+        #expect(try #require(CoffeeHistory.decode(history.encoded())) == history)
+    }
+
+    @Test func skipsUnknownEntries() throws {
+        var history = CoffeeHistory()
+        history.record(event(.noAnswer, alex, at: 0))
+        var json = try #require(String(data: history.encoded(), encoding: .utf8))
+        // An entry from a newer Kufi with a kind this version doesn't know.
+        json = json.replacingOccurrences(
+            of: "[", with: #"[{"id":"\#(UUID())","kind":{"somethingNew":{}},"buddyName":"X","date":0},"#,
+            options: .anchored)
+        let decoded = try #require(CoffeeHistory.decode(Data(json.utf8)))
+        #expect(decoded == history)
+    }
+
+    @Test func reassignsToNewBuddy() {
+        let newAlex = UUID()
+        var history = CoffeeHistory()
+        history.record(event(.theyAnswered(.onMyWay), alex, at: 0))
+        history.record(event(.noAnswer, sam, at: 1))
+        history.reassign(from: alex, to: newAlex)
+        #expect(history.events(with: alex).isEmpty)
+        #expect(history.events(with: newAlex).count == 1)
+        #expect(history.events(with: sam).count == 1)
+    }
+
+    @Test func dropsOldestBeyondLimit() {
+        var history = CoffeeHistory()
+        for index in 0..<(CoffeeHistory.limit + 3) {
+            history.record(event(.noAnswer, alex, at: Double(index)))
+        }
+        #expect(history.events.count == CoffeeHistory.limit)
+        #expect(history.events.last?.date == Date(timeIntervalSince1970: 1_700_000_003))
+    }
+}

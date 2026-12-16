@@ -37,7 +37,7 @@ enum DebugSnapshots {
         let empty = model("empty", buddies: [])
         let single = model("single", buddies: [alex])
         let busy = model("busy", buddies: [alex, sam, maya])
-        busy.populateForSnapshots(waitingFor: sam.id)
+        busy.populateForSnapshots(waitingFor: sam.id, historyWith: alex)
 
         let answer = CoffeeAnswer.onMyWay
         let views: [(String, AnyView)] = [
@@ -76,6 +76,8 @@ enum DebugSnapshots {
             ("general", AnyView(GeneralSettingsPane().environment(single))),
             ("buddies-empty", AnyView(BuddiesSettingsPane().environment(empty))),
             ("buddies", AnyView(BuddiesSettingsPane().environment(busy))),
+            ("history", AnyView(BuddyHistoryView(buddy: alex).environment(busy))),
+            ("history-empty", AnyView(BuddyHistoryView(buddy: maya).environment(busy))),
             ("about", AnyView(AboutSettingsPane().environment(single))),
         ]
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
@@ -131,16 +133,23 @@ enum DebugSnapshots {
 
 extension CoffeeModel {
     /// Fake state for the snapshots: waiting for an answer, snoozed, some history.
-    func populateForSnapshots(waitingFor buddyID: Buddy.ID) {
+    func populateForSnapshots(waitingFor buddyID: Buddy.ID, historyWith buddy: Buddy) {
+        func event(_ kind: CoffeeEvent.Kind, hoursAgo: Double) -> CoffeeEvent {
+            CoffeeEvent(kind: kind, buddyID: buddy.id, buddyName: buddy.displayName,
+                        date: .now.addingTimeInterval(-hoursAgo * 3600))
+        }
         debugSetState(
             pending: [PendingRequest(id: "debug", buddyID: buddyID, sentAt: .now.addingTimeInterval(-200))],
-            activity: [
-                Activity(badge: CoffeeAnswer.onMyWay.badge, text: "Alex is on the way!",
-                         date: .now.addingTimeInterval(-3600)),
-                Activity(badge: .missed, text: "You missed a coffee from Alex",
-                         date: .now.addingTimeInterval(-7200)),
-                Activity(badge: CoffeeAnswer.cantRightNow.badge, text: "You told Alex: Not now",
-                         date: .now.addingTimeInterval(-9000)),
+            history: [
+                event(.theyAnswered(.onMyWay), hoursAgo: 1),
+                event(.youAnswered(.missed), hoursAgo: 2),
+                event(.youAnswered(.cantRightNow), hoursAgo: 2.5),
+                event(.youAnswered(.fiveMinutes), hoursAgo: 26),
+                event(.noAnswer, hoursAgo: 28),
+                event(.youAnswered(.snoozed), hoursAgo: 75),
+                event(.theyCancelled, hoursAgo: 76),
+                event(.theyAnswered(.onMyWay), hoursAgo: 24 * 9),
+                event(.theyAdded, hoursAgo: 24 * 30),
             ]
         )
         settings.snoozedUntil = .now.addingTimeInterval(3600)
