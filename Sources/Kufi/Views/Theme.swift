@@ -97,6 +97,8 @@ extension CoffeeAnswer {
 extension CoffeeEvent {
     var badge: Badge {
         switch kind {
+        case .youAsked: .sent
+        case .youCancelled: .cancelled
         case .theyAdded: .sent
         case .theyRemoved, .theyCancelled: .cancelled
         case .theyAnswered(let answer): answer.badge
@@ -109,6 +111,8 @@ extension CoffeeEvent {
     /// - Parameter name: the buddy's name (their current one, if they're still a buddy).
     func text(name: String) -> String {
         switch kind {
+        case .youAsked: "You asked \(name) for coffee"
+        case .youCancelled: "You cancelled your request to \(name)"
         case .theyAdded: "\(name) added you as a coffee buddy"
         case .theyRemoved: "\(name) removed you as a coffee buddy"
         case .theyAnswered(let answer): answer.title(name: name)

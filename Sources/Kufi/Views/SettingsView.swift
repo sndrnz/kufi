@@ -76,6 +76,18 @@ struct GeneralSettingsPane: View {
                     Button("Show") { model.showTestPopup() }
                 }
             }
+
+            SettingsSection("Menu bar") {
+                SettingsRow("Recent activity", subtitle: "How many of the latest events the panel shows") {
+                    Picker("Recent activity", selection: $settings.recentCount) {
+                        ForEach(AppSettings.recentCountOptions, id: \.self) { count in
+                            Text(count == 0 ? "None" : "\(count)").tag(count)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
         }
     }
 

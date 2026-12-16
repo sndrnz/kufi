@@ -19,6 +19,7 @@ final class AppSettings {
         static let snoozedUntil = "snoozedUntil"
         static let handledRequests = "handledRequests"
         static let history = "history"
+        static let recentCount = "recentCount"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -40,6 +41,14 @@ final class AppSettings {
     var snoozedUntil: Date? {
         didSet { defaults.set(snoozedUntil, forKey: Key.snoozedUntil) }
     }
+
+    /// How many events the menu bar panel shows under "Recent"; 0 hides the list.
+    var recentCount: Int {
+        didSet { defaults.set(recentCount, forKey: Key.recentCount) }
+    }
+
+    static let recentCountOptions = [0, 3, 5, 10, 15]
+    static let defaultRecentCount = 5
 
     /// Every coffee event, newest first.
     private(set) var history: CoffeeHistory {
@@ -95,6 +104,9 @@ final class AppSettings {
             ?? ""
         snoozedUntil = defaults.object(forKey: Key.snoozedUntil) as? Date
         history = defaults.data(forKey: Key.history).flatMap(CoffeeHistory.decode) ?? CoffeeHistory()
+        recentCount = (defaults.object(forKey: Key.recentCount) as? Int)
+            .flatMap { Self.recentCountOptions.contains($0) ? $0 : nil }
+            ?? Self.defaultRecentCount
 
         if let data = defaults.data(forKey: Key.buddies), let stored = Buddy.decodeList(data) {
             buddies = stored

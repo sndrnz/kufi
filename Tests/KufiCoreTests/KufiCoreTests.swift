@@ -267,8 +267,9 @@ import Testing
 
     @Test func codableRoundTrip() throws {
         var history = CoffeeHistory()
-        for (index, kind) in [CoffeeEvent.Kind.theyAdded, .theyRemoved, .theyAnswered(.cantRightNow), .noAnswer,
-                              .theyCancelled, .youAnswered(.snoozed)].enumerated() {
+        for (index, kind) in [CoffeeEvent.Kind.youAsked, .youCancelled, .theyAdded, .theyRemoved,
+                              .theyAnswered(.cantRightNow), .noAnswer, .theyCancelled,
+                              .youAnswered(.snoozed)].enumerated() {
             history.record(event(kind, index.isMultiple(of: 2) ? alex : nil, at: Double(index)))
         }
         #expect(try #require(CoffeeHistory.decode(history.encoded())) == history)

@@ -115,7 +115,8 @@ enum DebugSelfTest {
         check(bob.buddies.first?.lastCoffeeAt != nil, "Bob's last coffee with Alice is recorded")
         check(alice.buddies.first.map { alice.history(with: $0.id) }?.first?.kind == .youAnswered(.onMyWay),
               "Alice's history says she answered")
-        check(bob.recentActivity.first?.kind == .theyAnswered(.onMyWay), "Bob's recent activity shows Alice's answer")
+        check(bob.recentActivity.map(\.kind).prefix(2) == [.theyAnswered(.onMyWay), .youAsked],
+              "Bob's recent activity shows his request and Alice's answer")
 
         // Alice removes Bob; Bob's Kufi drops her too.
         guard let bobID = alice.buddies.first?.id else { return failures + 1 }

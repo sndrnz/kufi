@@ -11,8 +11,6 @@ final class CoffeeModel {
     nonisolated static let requestLifetime: TimeInterval = 10 * 60
     /// While a request popup is open, re-play the sound and shake it this often.
     static let nagInterval: TimeInterval = 60
-    /// How many events the menu bar panel shows under "Recent".
-    static let recentCount = 5
 
     struct PendingRequest: Equatable {
         let id: String
@@ -122,8 +120,8 @@ final class CoffeeModel {
 
     // MARK: - History
 
-    /// The latest events, newest first, for the menu bar panel.
-    var recentActivity: [CoffeeEvent] { settings.history.recent(Self.recentCount) }
+    /// The latest events, newest first, for the menu bar panel (as many as set in the settings).
+    var recentActivity: [CoffeeEvent] { settings.history.recent(settings.recentCount) }
 
     /// Everything that happened with one buddy, newest first.
     func history(with buddyID: Buddy.ID) -> [CoffeeEvent] {
@@ -135,12 +133,12 @@ final class CoffeeModel {
         event.buddyID.flatMap(settings.buddy)?.displayName ?? event.buddyName
     }
 
-    private func log(_ kind: CoffeeEvent.Kind, _ buddy: Buddy) {
-        log(kind, buddyID: buddy.id, name: buddy.displayName)
+    private func log(_ kind: CoffeeEvent.Kind, _ buddy: Buddy, date: Date = .now) {
+        log(kind, buddyID: buddy.id, name: buddy.displayName, date: date)
     }
 
-    private func log(_ kind: CoffeeEvent.Kind, buddyID: Buddy.ID?, name: String) {
-        settings.record(CoffeeEvent(kind: kind, buddyID: buddyID, buddyName: name))
+    private func log(_ kind: CoffeeEvent.Kind, buddyID: Buddy.ID?, name: String, date: Date = .now) {
+        settings.record(CoffeeEvent(kind: kind, buddyID: buddyID, buddyName: name, date: date))
     }
 
     // MARK: - Buddies
@@ -275,6 +273,7 @@ final class CoffeeModel {
         Task {
             do {
                 try await client.publish(message, to: buddy.channel)
+                log(.youAsked, buddy, date: request.sentAt)
                 if confirm {
                     popups.showToast(badge: .sent, title: "Coffee request sent to \(buddy.displayName)",
                                      subtitle: "Waiting for an answer…")
@@ -319,6 +318,7 @@ final class CoffeeModel {
         ownRequests.removeValue(forKey: request.id)
         guard let buddy = settings.buddy(buddyID) else { return }
         send(.cancel, requestID: request.id, to: buddy.channel)
+        log(.youCancelled, buddy)
     }
 
     private func clearPending(_ buddyID: Buddy.ID) {

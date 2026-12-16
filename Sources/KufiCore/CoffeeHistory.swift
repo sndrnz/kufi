@@ -4,6 +4,10 @@ import Foundation
 /// and in that buddy's history.
 public struct CoffeeEvent: Codable, Identifiable, Equatable, Sendable {
     public enum Kind: Codable, Equatable, Sendable {
+        /// You asked them for coffee.
+        case youAsked
+        /// You cancelled your request before they answered.
+        case youCancelled
         /// They pasted your link.
         case theyAdded
         /// They removed you as a coffee buddy.
