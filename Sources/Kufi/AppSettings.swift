@@ -21,6 +21,8 @@ final class AppSettings {
         static let history = "history"
         static let recentCount = "recentCount"
         static let lastSeenVersion = "lastSeenVersion"
+        static let checkForUpdates = "checkForUpdates"
+        static let dismissedUpdate = "dismissedUpdate"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -48,6 +50,19 @@ final class AppSettings {
         didSet { defaults.set(recentCount, forKey: Key.recentCount) }
     }
 
+    /// Ask GitHub about once a day whether there's a newer version.
+    var checkForUpdates: Bool {
+        didSet {
+            defaults.set(checkForUpdates, forKey: Key.checkForUpdates)
+            onCheckForUpdatesChange?()
+        }
+    }
+
+    /// The newest version whose update hint was dismissed; the next release shows it again.
+    var dismissedUpdate: AppVersion? {
+        didSet { defaults.set(dismissedUpdate?.description, forKey: Key.dismissedUpdate) }
+    }
+
     static let recentCountOptions = [0, 3, 5, 10, 15]
     static let defaultRecentCount = 5
 
@@ -70,6 +85,7 @@ final class AppSettings {
     /// Called after a buddy was added or removed, so the client can resubscribe.
     @ObservationIgnored var onChannelsChange: (() -> Void)?
     @ObservationIgnored var onNameChange: (() -> Void)?
+    @ObservationIgnored var onCheckForUpdatesChange: (() -> Void)?
 
     /// The newest version whose release notes were shown (or that was freshly installed).
     /// Missing for installs from before What's New, which counts as nothing seen yet.
@@ -115,6 +131,8 @@ final class AppSettings {
         recentCount = (defaults.object(forKey: Key.recentCount) as? Int)
             .flatMap { Self.recentCountOptions.contains($0) ? $0 : nil }
             ?? Self.defaultRecentCount
+        checkForUpdates = defaults.object(forKey: Key.checkForUpdates) as? Bool ?? true
+        dismissedUpdate = defaults.string(forKey: Key.dismissedUpdate).flatMap(AppVersion.init)
 
         if let data = defaults.data(forKey: Key.buddies), let stored = Buddy.decodeList(data) {
             buddies = stored

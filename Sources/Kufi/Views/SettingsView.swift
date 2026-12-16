@@ -92,6 +92,16 @@ struct GeneralSettingsPane: View {
                     .fixedSize()
                 }
             }
+
+            SettingsSection("Updates") {
+                SettingsRow("Check for updates", subtitle: "Asks GitHub once a day for a newer version") {
+                    Toggle("Check for updates", isOn: $settings.checkForUpdates)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .labelsHidden()
+                        .tint(.coffee)
+                }
+            }
         }
     }
 

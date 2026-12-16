@@ -40,6 +40,12 @@ enum DebugSnapshots {
         busy.populateForSnapshots(waitingFor: sam.id, historyWith: alex)
         // Updated from a version before What's New, so the panel points to the notes.
         let updated = model("updated", buddies: [alex, sam], version: "0.1.1")
+        // A newer version is out too: its hint replaces the What's New one.
+        let outdated = model("outdated", buddies: [alex, sam], version: "0.1.1")
+        outdated.updates.debugSetLatest(LatestRelease(
+            version: AppVersion("0.3.0")!, url: UpdateCheck.releasesPage,
+            notes: ["**Update hints.** Kufi tells you when a new version is out.",
+                    "Turn it off under **General → Updates**."]))
 
         let answer = CoffeeAnswer.onMyWay
         let views: [(String, AnyView)] = [
@@ -53,6 +59,7 @@ enum DebugSnapshots {
             ("panel-single", AnyView(panel(single))),
             ("panel-busy", AnyView(panel(busy))),
             ("panel-updated", AnyView(panel(updated))),
+            ("panel-outdated", AnyView(panel(outdated))),
         ]
 
         for scheme in [ColorScheme.light, .dark] {
@@ -83,6 +90,7 @@ enum DebugSnapshots {
             ("history-empty", AnyView(BuddyHistoryView(buddy: maya).environment(busy))),
             // A development build, so "Unreleased" shows too.
             ("whats-new", AnyView(WhatsNewSettingsPane().environment(single))),
+            ("whats-new-update", AnyView(WhatsNewSettingsPane().environment(outdated))),
             ("about", AnyView(AboutSettingsPane().environment(single))),
         ]
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {

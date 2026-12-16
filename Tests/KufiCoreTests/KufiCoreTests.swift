@@ -410,3 +410,81 @@ import Testing
         }
     }
 }
+
+@Suite struct UpdateCheckTests {
+    /// Shaped like a release from the release workflow: the CHANGELOG.md section first, then
+    /// GitHub's generated list (GitHub sends the body with CRLF line endings).
+    static func response(tag: String = "v0.3.0", url: String = "https://github.com/sndrnz/kufi/releases/tag/v0.3.0",
+                         body: String, draft: Bool = false, prerelease: Bool = false) -> Data {
+        let object: [String: Any] = ["tag_name": tag, "html_url": url, "body": body,
+                                     "draft": draft, "prerelease": prerelease, "id": 1]
+        return try! JSONSerialization.data(withJSONObject: object)
+    }
+
+    static let body = [
+        "## What's New", "",
+        "- **Update hints.** Kufi tells you", "  when a new version is out.",
+        "- A [link](https://example.com).", "",
+        "## What's Changed",
+        "* feat: check for updates by @sndrnz in https://github.com/sndrnz/kufi/pull/11", "",
+        "**Full Changelog**: https://github.com/sndrnz/kufi/compare/v0.2.0...v0.3.0",
+    ].joined(separator: "\r\n")
+
+    @Test func parsesRelease() throws {
+        let release = try #require(LatestRelease.parse(Self.response(body: Self.body)))
+        #expect(release.version == AppVersion("0.3.0"))
+        #expect(release.url.absoluteString == "https://github.com/sndrnz/kufi/releases/tag/v0.3.0")
+        #expect(release.notes == ["**Update hints.** Kufi tells you when a new version is out.",
+                                  "A [link](https://example.com)."])
+    }
+
+    @Test func releasesWithoutWhatsNewHaveNoNotes() throws {
+        // Like v0.1.1, from before the release workflow added the CHANGELOG.md section.
+        let body = "## What's Changed\n* fix: something by @sndrnz in https://github.com/sndrnz/kufi/pull/6\n"
+        let release = try #require(LatestRelease.parse(Self.response(body: body)))
+        #expect(release.notes.isEmpty)
+        #expect(LatestRelease.whatsNew(in: "").isEmpty)
+        // Curly apostrophe, different case.
+        #expect(LatestRelease.whatsNew(in: "## What’s new\n- Yes.") == ["Yes."])
+    }
+
+    @Test func rejectsOtherReleases() {
+        #expect(LatestRelease.parse(Self.response(tag: "nightly", body: "")) == nil)
+        #expect(LatestRelease.parse(Self.response(body: "", draft: true)) == nil)
+        #expect(LatestRelease.parse(Self.response(body: "", prerelease: true)) == nil)
+        #expect(LatestRelease.parse(Data(#"{"message":"API rate limit exceeded"}"#.utf8)) == nil)
+        #expect(LatestRelease.parse(Data("not json".utf8)) == nil)
+    }
+
+    @Test func fallsBackToTheReleasesPage() throws {
+        let release = try #require(LatestRelease.parse(Self.response(url: "javascript:alert(1)", body: "")))
+        #expect(release.url == UpdateCheck.releasesPage)
+    }
+
+    @Test func checksOnceADay() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
+        #expect(UpdateCheck.isDue(lastSuccess: nil, lastAttempt: nil, now: now))
+        #expect(!UpdateCheck.isDue(lastSuccess: ago(23), lastAttempt: ago(23), now: now))
+        #expect(UpdateCheck.isDue(lastSuccess: ago(24), lastAttempt: ago(24), now: now))
+        // A failed check is retried after an hour, not right away.
+        #expect(!UpdateCheck.isDue(lastSuccess: nil, lastAttempt: ago(0.5), now: now))
+        #expect(UpdateCheck.isDue(lastSuccess: nil, lastAttempt: ago(1), now: now))
+        #expect(!UpdateCheck.isDue(lastSuccess: ago(30), lastAttempt: ago(0.5), now: now))
+    }
+
+    @Test func showsHintForNewerVersionsUntilDismissed() {
+        let latest = LatestRelease(version: AppVersion("0.3.0")!, url: UpdateCheck.releasesPage, notes: [])
+        func shows(current: String?, dismissed: String? = nil) -> Bool {
+            UpdateCheck.showsHint(for: latest, current: current.flatMap(AppVersion.init),
+                                  dismissed: dismissed.flatMap(AppVersion.init))
+        }
+        #expect(shows(current: "0.2.0"))
+        #expect(shows(current: "0.2.9", dismissed: "0.2.5"))
+        #expect(!shows(current: "0.3.0"))
+        #expect(!shows(current: "0.4.0"))
+        #expect(!shows(current: nil), "Development builds")
+        #expect(!shows(current: "0.2.0", dismissed: "0.3.0"))
+        #expect(!UpdateCheck.isNewer(latest, than: nil))
+    }
+}

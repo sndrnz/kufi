@@ -77,10 +77,10 @@ public struct ReleaseNotes: Equatable, Sendable {
     public static func parse(_ markdown: String) -> ReleaseNotes {
         var releases: [Release] = []
         var invalid: [String] = []
-        var section: (version: AppVersion?, items: [String])?
+        var section: (version: AppVersion?, lines: [String])?
 
         func finishSection() {
-            if let section { releases.append(Release(version: section.version, items: section.items)) }
+            if let section { releases.append(Release(version: section.version, items: listItems(in: section.lines))) }
             section = nil
         }
 
@@ -101,16 +101,26 @@ public struct ReleaseNotes: Equatable, Sendable {
                 finishSection()
                 continue
             }
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            guard section != nil, !line.isEmpty else { continue }
-            if rawLine.hasPrefix("- ") || rawLine.hasPrefix("* ") {
-                section?.items.append(line.dropFirst(2).trimmingCharacters(in: .whitespaces))
-            } else if rawLine.first?.isWhitespace == true, let last = section?.items.indices.last {
-                section?.items[last] += " " + line
-            }
+            section?.lines.append(rawLine)
         }
         finishSection()
         return ReleaseNotes(releases: releases, invalidHeadings: invalid)
+    }
+
+    /// The `- ` and `* ` items in a section's lines, with indented lines joined to the item
+    /// above. Shared with the GitHub release notes, which come from the same sections.
+    static func listItems(in lines: [String]) -> [String] {
+        var items: [String] = []
+        for rawLine in lines {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty else { continue }
+            if rawLine.hasPrefix("- ") || rawLine.hasPrefix("* ") {
+                items.append(line.dropFirst(2).trimmingCharacters(in: .whitespaces))
+            } else if rawLine.first?.isWhitespace == true, !items.isEmpty {
+                items[items.count - 1] += " " + line
+            }
+        }
+        return items
     }
 
     public func release(_ version: AppVersion) -> Release? {
