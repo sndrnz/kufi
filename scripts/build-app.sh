@@ -65,9 +65,11 @@ if ! $RELEASE; then
 fi
 echo "    $BUNDLE_ID, version $VERSION ($BUILD_NUMBER)"
 
-echo "==> Compiling icon"
+echo "==> Compiling icon and accent color"
 # actool (full Xcode) turns the Icon Composer file into Assets.car + Kufi.icns. Only
 # Assets.car has the dark and tinted variants; the .icns is the static light icon.
+# Assets.car also holds the coffee AccentColor (NSAccentColorName in Info.plist), which
+# macOS uses for selected settings tabs, focus rings and the like.
 # $ICON_DEVELOPER_DIR picks the Xcode for actool alone (actool 26.4 to 26.6 crashes on
 # Kufi.icon, see the release workflow). Without a working actool, fall back to the
 # prebuilt .icns, except on CI, where a release must never silently lose its icon.
@@ -76,6 +78,7 @@ ICON_ENV=()
 [[ -n "${ICON_DEVELOPER_DIR:-}" ]] && ICON_ENV=(DEVELOPER_DIR="$ICON_DEVELOPER_DIR")
 if env ${ICON_ENV[@]+"${ICON_ENV[@]}"} xcrun --find actool >/dev/null 2>&1 \
     && env ${ICON_ENV[@]+"${ICON_ENV[@]}"} xcrun actool "$PWD/assets/Kufi.icon" \
+        "$PWD/Resources/Assets.xcassets" --accent-color AccentColor \
         --compile "$PWD/$APP/Contents/Resources" --app-icon Kufi --platform macosx \
         --minimum-deployment-target 26.0 \
         --output-partial-info-plist "$PWD/build/icon-partial.plist" \
@@ -88,7 +91,7 @@ else
         echo "error: could not compile assets/Kufi.icon" >&2
         exit 1
     fi
-    echo "    actool failed or unavailable, using the static assets/Kufi.icns (no dark or tinted icon)"
+    echo "    actool failed or unavailable, using the static assets/Kufi.icns (no dark or tinted icon, system accent color)"
     cp assets/Kufi.icns "$APP/Contents/Resources/Kufi.icns"
 fi
 
