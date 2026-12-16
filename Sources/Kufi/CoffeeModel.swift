@@ -54,6 +54,8 @@ final class CoffeeModel {
     @ObservationIgnored let releaseNotes: [ReleaseNotes.Release]
     /// Set after an update until its notes were seen; the menu bar panel points to them.
     private(set) var unseenReleaseNotes = false
+    let updates: UpdateChecker
+    let homebrew = HomebrewUpdater()
 
     /// A coffee request someone sent us.
     private struct IncomingRequest {
@@ -82,6 +84,7 @@ final class CoffeeModel {
     init(settings: AppSettings = AppSettings(), version: AppVersion? = AppVersion(Bundle.main.shortVersion)) {
         self.settings = settings
         self.version = version
+        updates = UpdateChecker(current: version)
         settingsTab = settings.isFirstLaunch ? .buddies : .general
 
         let notes = ReleaseNotes.bundled
@@ -95,17 +98,25 @@ final class CoffeeModel {
         client.onEvent = { [weak self] event, channel in self?.handle(event, on: channel) }
         settings.onChannelsChange = { [weak self] in self?.resubscribe() }
         settings.onNameChange = { [weak self] in self?.scheduleNameChangeHello() }
+        settings.onCheckForUpdatesChange = { [weak self] in
+            guard let self else { return }
+            updates.setEnabled(settings.checkForUpdates)
+        }
 
         // Network connections don't survive sleep; reconnect right away on wake.
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.connect() }
+            MainActor.assumeIsolated {
+                self?.connect()
+                self?.updates.checkIfDue()
+            }
         }
     }
 
     func start() {
         connect()
+        updates.setEnabled(settings.checkForUpdates)
         // After upgrading from the single-channel version, introduce ourselves once so a
         // buddy on the new version learns our name (older versions ignore hellos).
         if let id = settings.migratedBuddyID, let buddy = settings.buddy(id) {
@@ -561,6 +572,27 @@ final class CoffeeModel {
         if settings.lastSeenVersion.map({ $0 < version }) ?? true {
             settings.lastSeenVersion = version
         }
+    }
+
+    // MARK: - Updates
+
+    /// A newer version than this one, while checking for updates is on.
+    var availableUpdate: LatestRelease? {
+        guard let latest = updates.latest, UpdateCheck.isNewer(latest, than: version) else { return nil }
+        return latest
+    }
+
+    /// The update the menu bar panel points to, until it's dismissed.
+    var updateHint: LatestRelease? {
+        guard let latest = updates.latest,
+              UpdateCheck.showsHint(for: latest, current: version, dismissed: settings.dismissedUpdate)
+        else { return nil }
+        return latest
+    }
+
+    func dismissUpdateHint() {
+        guard let latest = updates.latest else { return }
+        settings.dismissedUpdate = latest.version
     }
 
     #if DEBUG

@@ -50,7 +50,12 @@ struct MenuBarPanel: View {
                 SnoozeBanner(until: until) { model.resume() }
             }
 
-            if model.unseenReleaseNotes, let version = model.version {
+            // One hint at a time; after updating, the What's New one comes next.
+            if let update = model.updateHint {
+                UpdateBanner(version: update.version,
+                             onShowNotes: { showSettings(on: .whatsNew) },
+                             onDismiss: { model.dismissUpdateHint() })
+            } else if model.unseenReleaseNotes, let version = model.version {
                 WhatsNewBanner(version: version,
                                onShow: { showSettings(on: .whatsNew) },
                                onDismiss: { model.markReleaseNotesSeen() })
@@ -69,6 +74,7 @@ struct MenuBarPanel: View {
         .animation(.snappy, value: model.pending)
         .animation(.snappy, value: buddies)
         .animation(.snappy, value: model.unseenReleaseNotes)
+        .animation(.snappy, value: model.updateHint?.version)
         .onAppear { model.markMissedSeen() }
     }
 

@@ -24,7 +24,7 @@ brew install sndrnz/tap/kufi
 open -a Kufi
 ```
 
-Update with `brew upgrade kufi` (or a plain `brew upgrade`). Homebrew quits Kufi before replacing it, so open it again afterwards: the menu bar panel then points you to **Settings → What's New**. To remove it, run `brew uninstall kufi`, or `brew uninstall --zap kufi` to delete its settings too.
+Update with `brew upgrade kufi` (or a plain `brew upgrade`). Homebrew quits Kufi before replacing it, so open it again afterwards: the menu bar panel then points you to **Settings → What's New**. When a new version is out, the menu bar panel says so: **Update** runs Homebrew for you (it downloads the update, quits Kufi, installs it and reopens Kufi; the output goes to `~/Library/Logs/Kufi/update.log`), and **Copy Command** copies `brew upgrade kufi` for Terminal. To remove it, run `brew uninstall kufi`, or `brew uninstall --zap kufi` to delete its settings too.
 
 > [!NOTE]
 > **Kufi isn't notarized by Apple.** It's only ad-hoc signed, so Gatekeeper would normally refuse to open it ("Apple could not verify…"). To avoid that, the cask removes the quarantine flag from `/Applications/Kufi.app` after installing (`xattr -dr com.apple.quarantine`). That skips Apple's malware check for this app, so you're trusting this repo and its [release workflow](.github/workflows/release.yml), which builds every release from the tagged source on GitHub Actions. If you'd rather not, build it yourself (see below).
@@ -72,6 +72,8 @@ Kufi uses [ntfy](https://ntfy.sh), a simple open-source pub/sub service over HTT
 
 **Privacy:** Anyone who has your Kufi link can add themselves as your coffee buddy (you'll see them in the list and can remove them), but they can't read your conversations with others. Messages on ntfy.sh aren't encrypted, and Kufi only sends names and coffee requests. If you want more, run your own ntfy server (a single binary or Docker container) and point your link at it with `defaults write dev.sndrnz.Kufi server https://ntfy.example.com`; plain `http://` works for servers on the local network. Buddies on other servers work too.
 
+Besides ntfy, Kufi only talks to GitHub, to tell you about updates: when it starts and about once a day after that, it fetches the latest release (`GET https://api.github.com/repos/sndrnz/kufi/releases/latest`, without cookies and with the generic User-Agent `Kufi`). GitHub sees your IP address, nothing else. Turn it off under **Settings → About → Updates**, and nothing is fetched. Builds between releases never check.
+
 ## Development
 
 ```bash
@@ -101,6 +103,8 @@ docker stop kufi-ntfy
 - `Sources/KufiCore`: message format, ntfy event parsing, channels, keys and links, buddies, subscriptions (no UI)
 - `Sources/Kufi/KufiApp.swift`: SwiftUI app: menu bar extra and settings window
 - `Sources/Kufi/CoffeeModel.swift`: the app logic (buddies, asking, answering, timeouts, snooze)
+- `Sources/Kufi/UpdateChecker.swift`: asks GitHub for the latest release; parsing and when to check are in `KufiCore/UpdateCheck.swift`
+- `Sources/Kufi/HomebrewUpdater.swift`: the **Update** button, running `brew` (see `KufiCore/Homebrew.swift`)
 - `Sources/Kufi/Views`: SwiftUI views (menu bar panel, popups, settings, theme)
 - `Sources/Kufi/FloatingPanel.swift`: the one AppKit piece; SwiftUI can't create a window that floats over full-screen apps without stealing focus
 - `scripts/build-app.sh`: universal (Apple silicon + Intel) `.app` bundle, ad-hoc signed; `Kufi Dev.app` by default, `Kufi.app` and its zip with `--release`

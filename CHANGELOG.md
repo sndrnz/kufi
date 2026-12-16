@@ -17,6 +17,7 @@ Markdown such as **bold** and [links](https://github.com/sndrnz/kufi) works.
 - Choose how many events the panel shows under **Recent**, or hide the list, under **General → Menu bar**.
 - **What's New** in the settings shows what changed after an update.
 - Kufi's own controls use coffee brown instead of the system accent color.
+- **Update hints.** The menu bar panel tells you when a new version is out, with its notes under **What's New**. Click **Update** to install it with Homebrew right away. Turn the check off under **About → Updates**.
 
 ## 0.1.1
 
