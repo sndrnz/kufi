@@ -307,3 +307,106 @@ import Testing
         #expect(history.events.last?.date == Date(timeIntervalSince1970: 1_700_000_003))
     }
 }
+
+@Suite struct AppVersionTests {
+    @Test func parsesReleases() throws {
+        #expect(AppVersion("0.2.0")?.components == [0, 2, 0])
+        #expect(AppVersion("v1.10.3")?.components == [1, 10, 3])
+        #expect(AppVersion("2") == AppVersion("2.0.0"))
+        #expect(AppVersion("v0.2")?.description == "0.2")
+    }
+
+    @Test func rejectsDevelopmentBuilds() {
+        for text in ["0.1.1-3-gabc1234", "0.0.0-dev", "abc1234", "", "1..2", "1.2.3.4", "1.2.x", "١.٢.٣"] {
+            #expect(AppVersion(text) == nil, "\(text)")
+        }
+    }
+
+    @Test func comparesNumerically() throws {
+        let versions = ["0.10.0", "0.2.0", "1.0.0", "0.2.1", "0.9"].compactMap(AppVersion.init)
+        #expect(versions.sorted().map(\.description) == ["0.2.0", "0.2.1", "0.9", "0.10.0", "1.0.0"])
+    }
+}
+
+@Suite struct ReleaseNotesTests {
+    static let markdown = """
+        # Changelog
+
+        Intro text, ignored.
+        - Not in a section either.
+
+        ## Unreleased
+
+        - Coming soon.
+
+        ## 0.3.0
+        - A **bold** feature
+          that continues here.
+        * Another one.
+        ### Fixed
+        - Under a subheading.
+        Plain text is ignored.
+
+        ## 0.2.0
+
+        ## Next
+        ## 0.1.0
+        - First release.
+        """
+
+    @Test func parsesSections() throws {
+        let notes = ReleaseNotes.parse(Self.markdown)
+        #expect(notes.releases.map(\.id) == ["unreleased", "0.3.0", "0.2.0", "0.1.0"])
+        #expect(notes.invalidHeadings == ["Next"])
+        #expect(notes.releases[0].items == ["Coming soon."])
+        let release = try #require(notes.release(AppVersion("0.3.0")!))
+        #expect(release.items == ["A **bold** feature that continues here.", "Another one.", "Under a subheading."])
+        #expect(notes.release(AppVersion("0.2.0")!)?.items == [])
+    }
+
+    @Test func showsReleasesUpToTheRunningVersion() {
+        let notes = ReleaseNotes.parse(Self.markdown)
+        // Empty sections are skipped.
+        #expect(notes.shown(for: AppVersion("0.2.5"), limit: 5).map(\.id) == ["0.1.0"])
+        #expect(notes.shown(for: AppVersion("0.3.0"), limit: 5).map(\.id) == ["0.3.0", "0.1.0"])
+        #expect(notes.shown(for: AppVersion("0.3.0"), limit: 1).map(\.id) == ["0.3.0"])
+        // Development builds preview "Unreleased" too.
+        #expect(notes.shown(for: nil, limit: 5).map(\.id) == ["unreleased", "0.3.0", "0.1.0"])
+    }
+
+    @Test func findsUnseenReleases() {
+        let notes = ReleaseNotes.parse(Self.markdown)
+        let current = AppVersion("0.3.0")!
+        #expect(notes.unseen(since: nil, upTo: current).map(\.id) == ["0.3.0", "0.1.0"])
+        #expect(notes.unseen(since: AppVersion("0.1.0"), upTo: current).map(\.id) == ["0.3.0"])
+        #expect(notes.unseen(since: current, upTo: current).isEmpty)
+        // An update without notes of its own, or a downgrade, shows nothing.
+        #expect(notes.unseen(since: AppVersion("0.1.0"), upTo: AppVersion("0.2.0")!).isEmpty)
+        #expect(notes.unseen(since: AppVersion("0.4.0"), upTo: current).isEmpty)
+    }
+
+    /// The real CHANGELOG.md, which the app bundles and the release workflow reads.
+    @Test func changelogIsValid() throws {
+        let url = URL(filePath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "CHANGELOG.md")
+        let markdown = try String(contentsOf: url, encoding: .utf8)
+        let notes = ReleaseNotes.parse(markdown)
+
+        #expect(notes.invalidHeadings.isEmpty, "Headings must be \"Unreleased\" or a version like 0.2.0")
+        // scripts/release-notes.sh matches the heading literally, so no "v" and all three parts.
+        for line in markdown.components(separatedBy: .newlines) where line.hasPrefix("## ") {
+            let heading = line.dropFirst(3).trimmingCharacters(in: .whitespaces)
+            #expect(heading == "Unreleased" || heading.wholeMatch(of: /\d+\.\d+\.\d+/) != nil, "\(heading)")
+        }
+        #expect(notes.releases.filter { $0.version == nil }.count <= 1)
+        #expect(notes.releases.first?.version == nil || !notes.releases.dropFirst().contains { $0.version == nil },
+                "\"Unreleased\" goes first")
+        let versions = notes.releases.compactMap(\.version)
+        #expect(versions == versions.sorted(by: >), "Versions go newest first, each once")
+        #expect(Set(versions).count == versions.count)
+        for release in notes.releases where release.version != nil {
+            #expect(!release.items.isEmpty, "\(release.id) has no notes")
+        }
+    }
+}

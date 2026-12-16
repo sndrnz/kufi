@@ -48,6 +48,12 @@ final class CoffeeModel {
     var settingsTab: SettingsTab
     /// The buddy whose history is open in the settings.
     var historyBuddyID: Buddy.ID?
+    /// The running version, or `nil` for a development build.
+    @ObservationIgnored let version: AppVersion?
+    /// What Settings → What's New shows, newest first.
+    @ObservationIgnored let releaseNotes: [ReleaseNotes.Release]
+    /// Set after an update until its notes were seen; the menu bar panel points to them.
+    private(set) var unseenReleaseNotes = false
 
     /// A coffee request someone sent us.
     private struct IncomingRequest {
@@ -73,9 +79,19 @@ final class CoffeeModel {
     @ObservationIgnored private var pendingTimeouts: [Buddy.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var nameChangeHello: Task<Void, Never>?
 
-    init(settings: AppSettings = AppSettings()) {
+    init(settings: AppSettings = AppSettings(), version: AppVersion? = AppVersion(Bundle.main.shortVersion)) {
         self.settings = settings
+        self.version = version
         settingsTab = settings.isFirstLaunch ? .buddies : .general
+
+        let notes = ReleaseNotes.bundled
+        releaseNotes = notes.shown(for: version, limit: 3)
+        if let version {
+            // A fresh install has nothing to catch up on; an update from before What's New
+            // has no version seen yet, so it gets the notes.
+            if settings.isFirstLaunch { settings.lastSeenVersion = version }
+            unseenReleaseNotes = !notes.unseen(since: settings.lastSeenVersion, upTo: version).isEmpty
+        }
         client.onEvent = { [weak self] event, channel in self?.handle(event, on: channel) }
         settings.onChannelsChange = { [weak self] in self?.resubscribe() }
         settings.onNameChange = { [weak self] in self?.scheduleNameChangeHello() }
@@ -535,6 +551,16 @@ final class CoffeeModel {
 
     func markMissedSeen() {
         unseenMissed = 0
+    }
+
+    // MARK: - What's new
+
+    func markReleaseNotesSeen() {
+        unseenReleaseNotes = false
+        guard let version else { return }
+        if settings.lastSeenVersion.map({ $0 < version }) ?? true {
+            settings.lastSeenVersion = version
+        }
     }
 
     #if DEBUG

@@ -1,4 +1,5 @@
 import AppKit
+import KufiCore
 import SwiftUI
 
 @main
@@ -63,4 +64,28 @@ extension Bundle {
 
     /// The URL that asks for coffee, e.g. `kufi://coffee`.
     var coffeeURL: String { "\(kufiURLScheme)://coffee" }
+
+    /// `0.2.0` in a release, `0.1.1-3-gabc1234` between tags, `dev` without a bundle.
+    var shortVersion: String {
+        object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+    }
+}
+
+extension ReleaseNotes {
+    /// CHANGELOG.md, which `scripts/build-app.sh` copies into the app bundle. Debug builds
+    /// run with `swift run` have no bundle, so they read it from the source tree.
+    static let bundled: ReleaseNotes = {
+        var url = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md")
+        #if DEBUG
+        if url == nil {
+            url = URL(filePath: #filePath).deletingLastPathComponent()
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appending(path: "CHANGELOG.md")
+        }
+        #endif
+        guard let url, let markdown = try? String(contentsOf: url, encoding: .utf8) else {
+            return ReleaseNotes(releases: [])
+        }
+        return parse(markdown)
+    }()
 }

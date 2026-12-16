@@ -50,6 +50,12 @@ struct MenuBarPanel: View {
                 SnoozeBanner(until: until) { model.resume() }
             }
 
+            if model.unseenReleaseNotes, let version = model.version {
+                WhatsNewBanner(version: version,
+                               onShow: { showSettings(on: .whatsNew) },
+                               onDismiss: { model.markReleaseNotesSeen() })
+            }
+
             let recent = model.recentActivity
             if !recent.isEmpty {
                 ActivityList(items: recent)
@@ -62,6 +68,7 @@ struct MenuBarPanel: View {
         .frame(width: 310)
         .animation(.snappy, value: model.pending)
         .animation(.snappy, value: buddies)
+        .animation(.snappy, value: model.unseenReleaseNotes)
         .onAppear { model.markMissedSeen() }
     }
 

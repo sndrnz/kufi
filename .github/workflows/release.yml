@@ -1,5 +1,7 @@
 # Push a tag like v0.2.0 to build Kufi, publish a GitHub release with Kufi-0.2.0.zip
-# and update the cask in sndrnz/homebrew-tap.
+# and update the cask in sndrnz/homebrew-tap. The release notes come from the "## 0.2.0"
+# section in CHANGELOG.md (the same notes the app shows), followed by GitHub's list of
+# merged pull requests; without that section the release stops before building.
 #
 # One-time setup: create the public repo sndrnz/homebrew-tap with an initial commit on
 # main (checking out an empty repo fails), and add a repository secret TAP_GITHUB_TOKEN
@@ -30,6 +32,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # build number = commit count
+
+      # First, so a missing CHANGELOG.md section fails before the slow steps.
+      - name: Release notes
+        run: |
+          mkdir -p build
+          ./scripts/release-notes.sh "$GITHUB_REF_NAME" > build/release-notes.md
+          cat build/release-notes.md
 
       - name: Show toolchain
         run: |
@@ -102,8 +111,9 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$ZIP"
           else
+            # The notes file goes first, then GitHub's generated list of pull requests.
             gh release create "$GITHUB_REF_NAME" "$ZIP" \
-              --title "Kufi $VERSION" --generate-notes --verify-tag
+              --title "Kufi $VERSION" --notes-file build/release-notes.md --generate-notes --verify-tag
           fi
 
       - name: Check out tap

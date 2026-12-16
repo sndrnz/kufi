@@ -6,6 +6,7 @@ import SwiftUI
 enum SettingsTab: Hashable {
     case general
     case buddies
+    case whatsNew
     case about
 }
 
@@ -22,6 +23,9 @@ struct SettingsView: View {
             }
             Tab("Coffee Buddies", systemImage: "person.2", value: .buddies) {
                 BuddiesSettingsPane()
+            }
+            Tab("What's New", systemImage: "sparkles", value: .whatsNew) {
+                WhatsNewSettingsPane()
             }
             Tab("About", systemImage: "info.circle", value: .about) {
                 AboutSettingsPane()
@@ -259,9 +263,7 @@ private struct BuddySettingsRow: View {
 struct AboutSettingsPane: View {
     @State private var copiedURL = false
 
-    private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-    }
+    private var version: String { Bundle.main.shortVersion }
 
     var body: some View {
         SettingsPane {

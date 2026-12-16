@@ -1,0 +1,29 @@
+# Changelog
+
+What's new in each version of Kufi, written for the people using it. The app shows these
+notes under **Settings → What's New**, and each release uses its section as the GitHub
+release notes.
+
+With every change people would notice, add a line under "Unreleased". Before tagging a
+release, rename "Unreleased" to the version (e.g. `## 0.2.0`) and start a new, empty
+"Unreleased" above it. The release fails if the tagged version has no section here.
+
+Only list items (`- `) are shown; indented lines continue the item above. Inline
+Markdown such as **bold** and [links](https://github.com/sndrnz/kufi) works.
+
+## Unreleased
+
+- **History per coffee buddy.** Right-click a buddy in the menu bar panel and choose **Show History…**, or click **History** in the settings. Your coffee activity now stays across restarts.
+- Choose how many events the panel shows under **Recent**, or hide the list, under **General → Menu bar**.
+- **What's New** in the settings shows what changed after an update.
+- Kufi's own controls use coffee brown instead of the system accent color.
+
+## 0.1.1
+
+- The app icon adapts to dark mode and tinted icons.
+
+## 0.1.0
+
+- First release: ask your coffee buddies for coffee from the menu bar, and they get a popup in the middle of their screen.
+- Add coffee buddies by swapping your personal Kufi links.
+- Install and update with Homebrew: `brew install sndrnz/tap/kufi`.
