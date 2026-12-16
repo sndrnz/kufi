@@ -13,6 +13,8 @@ Markdown such as **bold** and [links](https://github.com/sndrnz/kufi) works.
 
 ## Unreleased
 
+## 0.2.0
+
 - **History per coffee buddy.** Right-click a buddy in the menu bar panel and choose **Show History…**, or click **History** in the settings. Your coffee activity now stays across restarts.
 - Choose how many events the panel shows under **Recent**, or hide the list, under **General → Menu bar**.
 - **What's New** in the settings shows what changed after an update.
