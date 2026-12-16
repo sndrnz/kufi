@@ -14,6 +14,9 @@
 	<string>Kufi</string>
 	<key>CFBundleIconName</key>
 	<string>Kufi</string>
+	<!-- Coffee brown for selected settings tabs etc., from Resources/Assets.xcassets. -->
+	<key>NSAccentColorName</key>
+	<string>AccentColor</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
