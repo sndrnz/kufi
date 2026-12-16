@@ -92,16 +92,6 @@ struct GeneralSettingsPane: View {
                     .fixedSize()
                 }
             }
-
-            SettingsSection("Updates") {
-                SettingsRow("Check for updates", subtitle: "Asks GitHub once a day for a newer version") {
-                    Toggle("Check for updates", isOn: $settings.checkForUpdates)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .labelsHidden()
-                        .tint(.coffee)
-                }
-            }
         }
     }
 
@@ -271,11 +261,14 @@ private struct BuddySettingsRow: View {
 }
 
 struct AboutSettingsPane: View {
+    @Environment(CoffeeModel.self) private var model
     @State private var copiedURL = false
 
     private var version: String { Bundle.main.shortVersion }
 
     var body: some View {
+        @Bindable var settings = model.settings
+
         SettingsPane {
             VStack(spacing: 4) {
                 Image(nsImage: NSApp.applicationIconImage)
@@ -307,6 +300,16 @@ struct AboutSettingsPane: View {
                             copiedURL = false
                         }
                     }
+                }
+            }
+
+            SettingsSection("Updates") {
+                SettingsRow("Check for updates", subtitle: "Asks GitHub once a day for a newer version") {
+                    Toggle("Check for updates", isOn: $settings.checkForUpdates)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .labelsHidden()
+                        .tint(.coffee)
                 }
             }
         }

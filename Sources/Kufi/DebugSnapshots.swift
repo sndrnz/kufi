@@ -45,7 +45,12 @@ enum DebugSnapshots {
         outdated.updates.debugSetLatest(LatestRelease(
             version: AppVersion("0.3.0")!, url: UpdateCheck.releasesPage,
             notes: ["**Update hints.** Kufi tells you when a new version is out.",
-                    "Turn it off under **General → Updates**."]))
+                    "Turn it off under **About → Updates**."]))
+        outdated.homebrew.debugPretend(brew: "/opt/homebrew/bin/brew", state: .idle)
+        // The same, after Homebrew couldn't download it.
+        let failed = model("failed", buddies: [alex], version: "0.1.1")
+        failed.updates.debugSetLatest(outdated.updates.latest!)
+        failed.homebrew.debugPretend(brew: "/opt/homebrew/bin/brew", state: .failed("Couldn't download the update"))
 
         let answer = CoffeeAnswer.onMyWay
         let views: [(String, AnyView)] = [
@@ -60,6 +65,7 @@ enum DebugSnapshots {
             ("panel-busy", AnyView(panel(busy))),
             ("panel-updated", AnyView(panel(updated))),
             ("panel-outdated", AnyView(panel(outdated))),
+            ("panel-update-failed", AnyView(panel(failed))),
         ]
 
         for scheme in [ColorScheme.light, .dark] {
@@ -92,6 +98,7 @@ enum DebugSnapshots {
             ("whats-new", AnyView(WhatsNewSettingsPane().environment(single))),
             ("whats-new-update", AnyView(WhatsNewSettingsPane().environment(outdated))),
             ("about", AnyView(AboutSettingsPane().environment(single))),
+            ("whats-new-update-failed", AnyView(WhatsNewSettingsPane().environment(failed))),
         ]
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             for (pane, view) in panes {

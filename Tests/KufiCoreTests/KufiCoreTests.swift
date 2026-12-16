@@ -488,3 +488,28 @@ import Testing
         #expect(!UpdateCheck.isNewer(latest, than: nil))
     }
 }
+
+@Suite struct HomebrewTests {
+    @Test func findsTheBrewThatInstalledKufi() {
+        let intel: Set = ["/usr/local/bin/brew", "/usr/local/Caskroom/kufi"]
+        #expect(Homebrew.brew(fileExists: intel.contains) == "/usr/local/bin/brew")
+        let both: Set = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew", "/usr/local/Caskroom/kufi"]
+        #expect(Homebrew.brew(fileExists: both.contains) == "/usr/local/bin/brew")
+        // Homebrew is there, but Kufi was built from source.
+        #expect(Homebrew.brew(fileExists: ["/opt/homebrew/bin/brew"].contains) == nil)
+    }
+
+    @Test func readsOutdated() {
+        #expect(Homebrew.isOutdated("kufi\n"))
+        #expect(Homebrew.isOutdated("sndrnz/tap/kufi\n"))
+        #expect(!Homebrew.isOutdated(""))
+        #expect(!Homebrew.isOutdated("kufi-pro\n"))
+    }
+
+    @Test func readsStatus() {
+        #expect(Homebrew.succeeded(status: nil) == nil)
+        #expect(Homebrew.succeeded(status: "0\n") == true)
+        #expect(Homebrew.succeeded(status: "1\n") == false)
+        #expect(Homebrew.succeeded(status: "") == false)
+    }
+}

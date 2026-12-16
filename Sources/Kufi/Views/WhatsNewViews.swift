@@ -2,9 +2,6 @@ import AppKit
 import KufiCore
 import SwiftUI
 
-/// How Kufi is installed and updated (see README).
-let upgradeCommand = "brew upgrade kufi"
-
 /// Settings → What's New: the notes for this version and the two before it, from CHANGELOG.md,
 /// and a newer version's notes from its GitHub release once one is out.
 struct WhatsNewSettingsPane: View {
@@ -69,10 +66,57 @@ private struct AvailableUpdateSection: View {
                 }
             }
             SettingsDivider()
-            SettingsRow("Update with Homebrew", subtitle: upgradeCommand) {
-                CopyButton(title: "Copy Command", text: upgradeCommand)
+            HomebrewUpdateRow()
+        }
+    }
+}
+
+/// Update right here, or copy the command for Terminal.
+private struct HomebrewUpdateRow: View {
+    @Environment(CoffeeModel.self) private var model
+
+    var body: some View {
+        let homebrew = model.homebrew
+        SettingsRow("Update with Homebrew", subtitle: subtitle) {
+            HStack(spacing: 8) {
+                if homebrew.state == .updating {
+                    ProgressView().controlSize(.small)
+                }
+                CopyButton(title: "Copy Command", text: Homebrew.upgradeCommand)
+                if homebrew.canUpdate {
+                    Button("Update") { homebrew.update() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.coffee)
+                        .disabled(homebrew.state == .updating)
+                        .help("Runs \(Homebrew.upgradeCommand); Kufi reopens when it's done")
+                }
+            }
+        } below: {
+            if case .failed(let message) = homebrew.state {
+                UpdateFailure(message: message) { homebrew.showLog() }
             }
         }
+    }
+
+    private var subtitle: String {
+        model.homebrew.state == .updating ? "Updating, Kufi reopens when it's done…" : Homebrew.upgradeCommand
+    }
+}
+
+private struct UpdateFailure: View {
+    let message: String
+    let onShowLog: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red)
+            // Plain rather than `.link`, which the menu bar panel's snapshot can't draw.
+            Button("Show Log", action: onShowLog)
+                .buttonStyle(.plain)
+                .foregroundStyle(Color(nsColor: .linkColor))
+        }
+        .font(.caption)
     }
 }
 
@@ -130,38 +174,64 @@ struct WhatsNewBanner: View {
 
 /// In the menu bar panel while a newer version is out, until it's dismissed.
 struct UpdateBanner: View {
+    @Environment(CoffeeModel.self) private var model
     let version: AppVersion
     let onShowNotes: () -> Void
     let onDismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            BadgeView(badge: .update, size: 26)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Kufi \(version.description) is available")
-                    .font(.subheadline.weight(.semibold))
-                Button(action: onShowNotes) {
-                    HStack(spacing: 2) {
-                        Text("See what's new")
-                        Image(systemName: "chevron.right")
-                            .imageScale(.small)
+        let homebrew = model.homebrew
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                BadgeView(badge: .update, size: 26)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Kufi \(version.description) is available")
+                        .font(.subheadline.weight(.semibold))
+                    Button(action: onShowNotes) {
+                        HStack(spacing: 2) {
+                            Text("See what's new")
+                            Image(systemName: "chevron.right")
+                                .imageScale(.small)
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .contentShape(.rect)
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .contentShape(.rect)
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+                Spacer(minLength: 0)
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(IconButtonStyle())
+                .help("Dismiss until the next version")
             }
-            Spacer(minLength: 0)
-            CopyButton(title: "Copy", text: upgradeCommand)
-                .buttonStyle(CapsuleButtonStyle())
-                .fixedSize()
-                .help("Copy “\(upgradeCommand)” to run in Terminal")
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
+            Group {
+                if homebrew.state == .updating {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        Text("Updating, Kufi reopens when it's done…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        if homebrew.canUpdate {
+                            Button("Update") { homebrew.update() }
+                                .buttonStyle(CoffeeCapsuleButtonStyle())
+                                .help("Runs \(Homebrew.upgradeCommand); Kufi reopens when it's done")
+                        }
+                        CopyButton(title: "Copy Command", text: Homebrew.upgradeCommand)
+                            .buttonStyle(CapsuleButtonStyle())
+                            .help("Copies \(Homebrew.upgradeCommand) to run in Terminal")
+                    }
+                    .fixedSize()
+                }
+                if case .failed(let message) = homebrew.state {
+                    UpdateFailure(message: message) { homebrew.showLog() }
+                }
             }
-            .buttonStyle(IconButtonStyle())
-            .help("Dismiss until the next version")
+            .padding(.leading, 36)
         }
         .padding(10)
         .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 12, style: .continuous))

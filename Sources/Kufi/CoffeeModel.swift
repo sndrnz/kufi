@@ -55,6 +55,7 @@ final class CoffeeModel {
     /// Set after an update until its notes were seen; the menu bar panel points to them.
     private(set) var unseenReleaseNotes = false
     let updates: UpdateChecker
+    let homebrew = HomebrewUpdater()
 
     /// A coffee request someone sent us.
     private struct IncomingRequest {
