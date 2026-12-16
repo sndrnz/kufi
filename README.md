@@ -47,7 +47,7 @@ On first launch Kufi opens its settings on the **Coffee Buddies** tab.
 2. Paste their link under **Add a coffee buddy** and click **Add**. That's it: they're on your list right away, and their Kufi adds you too ("Sandro added you"). If their Mac is offline, it happens as soon as it's back.
 3. Under **General**, click **Show** next to "Test popup" to see what it looks like, and turn on **Launch at login**.
 
-The **Coffee Buddies** tab lists everyone, with your last coffee together. **Remove** takes you off each other's lists; you can add each other again any time.
+The **Coffee Buddies** tab lists everyone, with your last coffee together. **History** shows everything that happened with that person, by day (also from the menu bar panel: right-click a buddy and choose **Show History…**). The history stays across restarts. The panel's **Recent** list shows the latest five events; change how many (or hide it) under **General → Menu bar**. **Remove** takes you off each other's lists; you can add each other again any time.
 
 Upgrading from the version with a single shared channel keeps your pairing: the old channel becomes your first coffee buddy. Once you both run the new version and one of you adds the other by link, the old channel is replaced.
 

@@ -11,20 +11,12 @@ final class CoffeeModel {
     nonisolated static let requestLifetime: TimeInterval = 10 * 60
     /// While a request popup is open, re-play the sound and shake it this often.
     static let nagInterval: TimeInterval = 60
-    static let maxActivity = 5
 
     struct PendingRequest: Equatable {
         let id: String
         let buddyID: Buddy.ID
         let sentAt: Date
         var expiresAt: Date { sentAt.addingTimeInterval(CoffeeModel.requestLifetime) }
-    }
-
-    struct Activity: Identifiable {
-        let id = UUID()
-        let badge: Badge
-        let text: String
-        let date: Date
     }
 
     enum AddError: LocalizedError {
@@ -50,12 +42,12 @@ final class CoffeeModel {
 
     /// Our own requests that haven't been answered yet, one per buddy.
     private(set) var pending: [Buddy.ID: PendingRequest] = [:]
-    /// Most recent first.
-    private(set) var activity: [Activity] = []
     /// Requests that expired on this Mac without an answer; shown as a badge in the menu bar.
     private(set) var unseenMissed = 0
     /// The selected settings tab, so other places can open the settings on a specific tab.
     var settingsTab: SettingsTab
+    /// The buddy whose history is open in the settings.
+    var historyBuddyID: Buddy.ID?
 
     /// A coffee request someone sent us.
     private struct IncomingRequest {
@@ -126,6 +118,29 @@ final class CoffeeModel {
 
     var buddies: [Buddy] { settings.buddies }
 
+    // MARK: - History
+
+    /// The latest events, newest first, for the menu bar panel (as many as set in the settings).
+    var recentActivity: [CoffeeEvent] { settings.history.recent(settings.recentCount) }
+
+    /// Everything that happened with one buddy, newest first.
+    func history(with buddyID: Buddy.ID) -> [CoffeeEvent] {
+        settings.history.events(with: buddyID)
+    }
+
+    /// The buddy's current name, or the one they had if they're gone.
+    func name(in event: CoffeeEvent) -> String {
+        event.buddyID.flatMap(settings.buddy)?.displayName ?? event.buddyName
+    }
+
+    private func log(_ kind: CoffeeEvent.Kind, _ buddy: Buddy, date: Date = .now) {
+        log(kind, buddyID: buddy.id, name: buddy.displayName, date: date)
+    }
+
+    private func log(_ kind: CoffeeEvent.Kind, buddyID: Buddy.ID?, name: String, date: Date = .now) {
+        settings.record(CoffeeEvent(kind: kind, buddyID: buddyID, buddyName: name, date: date))
+    }
+
     // MARK: - Buddies
 
     /// Adds the owner of a Kufi link: we both derive the same private channel from our
@@ -178,7 +193,7 @@ final class CoffeeModel {
         settings.addBuddy(buddy)
         sendHello(to: buddy)
 
-        log(.sent, "\(buddy.displayName) added you as a coffee buddy")
+        log(.theyAdded, buddy)
         popups.showToast(badge: .sent, title: "\(buddy.displayName) added you",
                          subtitle: "You can now ask each other for coffee.", duration: 5)
     }
@@ -190,6 +205,7 @@ final class CoffeeModel {
               let old = settings.buddies.first(where: { $0.origin == .migrated && $0.peerID == peerID && $0.id != buddy.id })
         else { return }
         buddy.lastCoffeeAt = buddy.lastCoffeeAt ?? old.lastCoffeeAt
+        settings.reassignHistory(from: old.id, to: buddy.id)
         forget(old)
         settings.removeBuddy(old.id)
     }
@@ -257,6 +273,7 @@ final class CoffeeModel {
         Task {
             do {
                 try await client.publish(message, to: buddy.channel)
+                log(.youAsked, buddy, date: request.sentAt)
                 if confirm {
                     popups.showToast(badge: .sent, title: "Coffee request sent to \(buddy.displayName)",
                                      subtitle: "Waiting for an answer…")
@@ -301,6 +318,7 @@ final class CoffeeModel {
         ownRequests.removeValue(forKey: request.id)
         guard let buddy = settings.buddy(buddyID) else { return }
         send(.cancel, requestID: request.id, to: buddy.channel)
+        log(.youCancelled, buddy)
     }
 
     private func clearPending(_ buddyID: Buddy.ID) {
@@ -312,7 +330,7 @@ final class CoffeeModel {
         guard pending[request.buddyID]?.id == request.id else { return }
         clearPending(request.buddyID)
         let name = settings.buddy(request.buddyID)?.displayName ?? Buddy.placeholderName
-        log(.noAnswer, "\(name) didn't answer")
+        log(.noAnswer, buddyID: request.buddyID, name: name)
         popups.showMessage(badge: .noAnswer, title: "No answer from \(name)",
                            subtitle: "Nobody reacted within 10 minutes. Maybe walk over?")
     }
@@ -373,7 +391,7 @@ final class CoffeeModel {
         case .bye:
             forget(buddy)
             settings.removeBuddy(buddy.id)
-            log(.cancelled, "\(buddy.displayName) removed you as a coffee buddy")
+            log(.theyRemoved, buddy)
             popups.showToast(badge: .cancelled, title: "\(buddy.displayName) removed you as a coffee buddy")
 
         case .request:
@@ -385,7 +403,7 @@ final class CoffeeModel {
             let request = IncomingRequest(message: message, channel: channel, sentAt: event.date)
             if settings.isSnoozed {
                 reply(to: request, with: .snoozed)
-                log(.snoozed, "\(buddy.displayName) asked while you were snoozed")
+                log(.youAnswered(.snoozed), buddy)
             } else if incoming == nil {
                 showIncoming(request, isTest: false)
             } else {
@@ -403,7 +421,7 @@ final class CoffeeModel {
                 settings.updateBuddy(buddy.id) { $0.lastCoffeeAt = .now }
             }
             let title = answer.title(name: buddy.displayName)
-            log(answer.badge, title)
+            log(.theyAnswered(answer), buddy)
             popups.showMessage(badge: answer.badge, title: title, subtitle: answer.subtitle,
                                sound: answer.isPositive ? "Hero" : "Pop")
 
@@ -416,7 +434,7 @@ final class CoffeeModel {
             } else {
                 return
             }
-            log(.cancelled, "\(buddy.displayName) cancelled the coffee")
+            log(.theyCancelled, buddy)
             popups.showToast(badge: .cancelled, title: "\(buddy.displayName) cancelled the coffee")
         }
     }
@@ -473,13 +491,8 @@ final class CoffeeModel {
     }
 
     private func recordAnswer(_ answer: CoffeeAnswer, to request: IncomingRequest) {
-        let name = senderName(of: request)
-        if answer == .missed {
-            unseenMissed += 1
-            log(.missed, "You missed a coffee from \(name)")
-        } else {
-            log(answer.badge, "You told \(name): \(answer.shortLabel)")
-        }
+        if answer == .missed { unseenMissed += 1 }
+        log(.youAnswered(answer), buddyID: settings.buddy(on: request.channel)?.id, name: senderName(of: request))
         if answer.isPositive, let buddy = settings.buddy(on: request.channel) {
             settings.updateBuddy(buddy.id) { $0.lastCoffeeAt = .now }
         }
@@ -537,16 +550,9 @@ final class CoffeeModel {
         answerIncoming(id, with: answer)
     }
 
-    func debugSetState(pending: [PendingRequest], activity: [Activity]) {
+    func debugSetState(pending: [PendingRequest], history: [CoffeeEvent]) {
         self.pending = Dictionary(uniqueKeysWithValues: pending.map { ($0.buddyID, $0) })
-        self.activity = activity
+        settings.debugSetHistory(history)
     }
     #endif
-
-    private func log(_ badge: Badge, _ text: String) {
-        activity.insert(Activity(badge: badge, text: text, date: .now), at: 0)
-        if activity.count > Self.maxActivity {
-            activity.removeLast(activity.count - Self.maxActivity)
-        }
-    }
 }

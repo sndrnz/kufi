@@ -113,7 +113,10 @@ enum DebugSelfTest {
         alice.debugAnswerIncoming(with: .onMyWay)
         await waitFor("Bob got Alice's answer") { bob.pending.isEmpty }
         check(bob.buddies.first?.lastCoffeeAt != nil, "Bob's last coffee with Alice is recorded")
-        check(alice.activity.contains { $0.text == "You told Bob: Let's go" }, "Alice's activity says she answered")
+        check(alice.buddies.first.map { alice.history(with: $0.id) }?.first?.kind == .youAnswered(.onMyWay),
+              "Alice's history says she answered")
+        check(bob.recentActivity.map(\.kind).prefix(2) == [.theyAnswered(.onMyWay), .youAsked],
+              "Bob's recent activity shows his request and Alice's answer")
 
         // Alice removes Bob; Bob's Kufi drops her too.
         guard let bobID = alice.buddies.first?.id else { return failures + 1 }
@@ -134,6 +137,8 @@ enum DebugSelfTest {
         await waitFor("relaunched Alice is connected") { alice2.client.state == .connected }
         try? await Task.sleep(for: .seconds(3))
         check(alice2.buddies.map(\.displayName) == ["Bob"], "relaunched Alice still has exactly Bob")
+        check(alice2.recentActivity.map(\.kind).contains(.youAnswered(.onMyWay)),
+              "relaunched Alice still has her recent activity")
         check(bob.buddies.count == 1, "Bob still has Alice")
         guard let alice2BobID = alice2.buddies.first?.id else { return failures + 1 }
         alice2.askForCoffee(alice2BobID)
@@ -175,6 +180,10 @@ enum DebugSelfTest {
             dave.buddies.count == 1 && dave.buddies.first?.origin == .youAdded
         }
         check(erin.buddies.first?.lastCoffeeAt != nil, "Erin kept the last-coffee date from the old entry")
+        if let newDave = erin.buddies.first {
+            check(erin.history(with: newDave.id).contains { $0.kind == .youAnswered(.onMyWay) },
+                  "Erin's history moved over from the old entry")
+        }
 
         // Clean up the throwaway settings.
         for model in [alice, alice2, bob, carol, dave, erin] { model.client.stop() }

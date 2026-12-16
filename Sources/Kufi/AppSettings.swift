@@ -18,6 +18,8 @@ final class AppSettings {
         static let lastEventTime = "lastEventTime"
         static let snoozedUntil = "snoozedUntil"
         static let handledRequests = "handledRequests"
+        static let history = "history"
+        static let recentCount = "recentCount"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -38,6 +40,19 @@ final class AppSettings {
 
     var snoozedUntil: Date? {
         didSet { defaults.set(snoozedUntil, forKey: Key.snoozedUntil) }
+    }
+
+    /// How many events the menu bar panel shows under "Recent"; 0 hides the list.
+    var recentCount: Int {
+        didSet { defaults.set(recentCount, forKey: Key.recentCount) }
+    }
+
+    static let recentCountOptions = [0, 3, 5, 10, 15]
+    static let defaultRecentCount = 5
+
+    /// Every coffee event, newest first.
+    private(set) var history: CoffeeHistory {
+        didSet { defaults.set(history.encoded(), forKey: Key.history) }
     }
 
     /// Random id per installation, so we can ignore our own messages on the topic.
@@ -88,6 +103,10 @@ final class AppSettings {
             ?? NSFullUserName().split(separator: " ").first.map(String.init)
             ?? ""
         snoozedUntil = defaults.object(forKey: Key.snoozedUntil) as? Date
+        history = defaults.data(forKey: Key.history).flatMap(CoffeeHistory.decode) ?? CoffeeHistory()
+        recentCount = (defaults.object(forKey: Key.recentCount) as? Int)
+            .flatMap { Self.recentCountOptions.contains($0) ? $0 : nil }
+            ?? Self.defaultRecentCount
 
         if let data = defaults.data(forKey: Key.buddies), let stored = Buddy.decodeList(data) {
             buddies = stored
@@ -149,6 +168,22 @@ final class AppSettings {
     func removeBuddy(_ id: Buddy.ID) {
         buddies.removeAll { $0.id == id }
     }
+
+    // MARK: - History
+
+    func record(_ event: CoffeeEvent) {
+        history.record(event)
+    }
+
+    func reassignHistory(from old: Buddy.ID, to new: Buddy.ID) {
+        history.reassign(from: old, to: new)
+    }
+
+    #if DEBUG
+    func debugSetHistory(_ events: [CoffeeEvent]) {
+        history = CoffeeHistory(events: events)
+    }
+    #endif
 
     /// Remembers a message id (requests, adds, byes) so it's never acted on twice, even
     /// across restarts: ntfy replays messages when catching up, and a replayed `add` or

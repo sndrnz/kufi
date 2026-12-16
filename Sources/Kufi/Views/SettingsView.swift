@@ -76,6 +76,18 @@ struct GeneralSettingsPane: View {
                     Button("Show") { model.showTestPopup() }
                 }
             }
+
+            SettingsSection("Menu bar") {
+                SettingsRow("Recent activity", subtitle: "How many of the latest events the panel shows") {
+                    Picker("Recent activity", selection: $settings.recentCount) {
+                        ForEach(AppSettings.recentCountOptions, id: \.self) { count in
+                            Text(count == 0 ? "None" : "\(count)").tag(count)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
         }
     }
 
@@ -163,10 +175,26 @@ struct BuddiesSettingsPane: View {
                 } else {
                     ForEach(Array(buddies.enumerated()), id: \.element.id) { index, buddy in
                         if index > 0 { SettingsDivider() }
-                        BuddySettingsRow(buddy: buddy) { model.removeBuddy(buddy.id) }
+                        BuddySettingsRow(buddy: buddy,
+                                         onShowHistory: { model.historyBuddyID = buddy.id },
+                                         onRemove: { model.removeBuddy(buddy.id) })
                     }
                 }
             }
+        }
+        .sheet(isPresented: showsHistory) {
+            if let buddy = model.historyBuddyID.flatMap(model.settings.buddy) {
+                BuddyHistoryView(buddy: buddy)
+            }
+        }
+    }
+
+    /// Open while there's a buddy to show; closes by itself if they're removed meanwhile.
+    private var showsHistory: Binding<Bool> {
+        Binding {
+            model.historyBuddyID.flatMap(model.settings.buddy) != nil
+        } set: { shown in
+            if !shown { model.historyBuddyID = nil }
         }
     }
 
@@ -196,9 +224,10 @@ struct BuddiesSettingsPane: View {
     }
 }
 
-/// One buddy in the settings: who, since when, and Remove.
+/// One buddy in the settings: who, since when, their history, and Remove.
 private struct BuddySettingsRow: View {
     let buddy: Buddy
+    let onShowHistory: () -> Void
     let onRemove: () -> Void
 
     @State private var confirmRemove = false
@@ -213,6 +242,7 @@ private struct BuddySettingsRow: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 12)
+            Button("History", action: onShowHistory)
             Button("Remove") { confirmRemove = true }
         }
         .padding(.horizontal, 14)
