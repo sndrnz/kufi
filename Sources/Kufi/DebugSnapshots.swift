@@ -18,7 +18,7 @@ enum DebugSnapshots {
         _ = NSApplication.shared  // views use NSApp, which doesn't exist yet during App.init
 
         // Separate, throwaway defaults per model; nothing here connects or publishes.
-        func model(_ suite: String, buddies: [Buddy]) -> CoffeeModel {
+        func model(_ suite: String, buddies: [Buddy], version: String? = nil) -> CoffeeModel {
             let name = "kufi-snapshots-\(suite)"
             let defaults = UserDefaults(suiteName: name)!
             defaults.removePersistentDomain(forName: name)
@@ -26,7 +26,7 @@ enum DebugSnapshots {
             defaults.set("snapshot", forKey: "clientID")
             let settings = AppSettings(defaults: defaults)
             buddies.forEach(settings.addBuddy)
-            return CoffeeModel(settings: settings)
+            return CoffeeModel(settings: settings, version: version.flatMap(AppVersion.init))
         }
         let alex = Buddy(channel: .generate(), name: "Alex", peerID: "a", origin: .youAdded,
                          addedAt: .now.addingTimeInterval(-30 * 86400), lastCoffeeAt: .now.addingTimeInterval(-7200))
@@ -38,6 +38,8 @@ enum DebugSnapshots {
         let single = model("single", buddies: [alex])
         let busy = model("busy", buddies: [alex, sam, maya])
         busy.populateForSnapshots(waitingFor: sam.id, historyWith: alex)
+        // Updated from a version before What's New, so the panel points to the notes.
+        let updated = model("updated", buddies: [alex, sam], version: "0.1.1")
 
         let answer = CoffeeAnswer.onMyWay
         let views: [(String, AnyView)] = [
@@ -50,6 +52,7 @@ enum DebugSnapshots {
             ("panel-empty", AnyView(panel(empty))),
             ("panel-single", AnyView(panel(single))),
             ("panel-busy", AnyView(panel(busy))),
+            ("panel-updated", AnyView(panel(updated))),
         ]
 
         for scheme in [ColorScheme.light, .dark] {
@@ -78,6 +81,8 @@ enum DebugSnapshots {
             ("buddies", AnyView(BuddiesSettingsPane().environment(busy))),
             ("history", AnyView(BuddyHistoryView(buddy: alex).environment(busy))),
             ("history-empty", AnyView(BuddyHistoryView(buddy: maya).environment(busy))),
+            // A development build, so "Unreleased" shows too.
+            ("whats-new", AnyView(WhatsNewSettingsPane().environment(single))),
             ("about", AnyView(AboutSettingsPane().environment(single))),
         ]
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {

@@ -24,7 +24,7 @@ brew install sndrnz/tap/kufi
 open -a Kufi
 ```
 
-Update with `brew upgrade kufi` (or a plain `brew upgrade`). Homebrew quits Kufi before replacing it, so open it again afterwards. To remove it, run `brew uninstall kufi`, or `brew uninstall --zap kufi` to delete its settings too.
+Update with `brew upgrade kufi` (or a plain `brew upgrade`). Homebrew quits Kufi before replacing it, so open it again afterwards: the menu bar panel then points you to **Settings → What's New**. To remove it, run `brew uninstall kufi`, or `brew uninstall --zap kufi` to delete its settings too.
 
 > [!NOTE]
 > **Kufi isn't notarized by Apple.** It's only ad-hoc signed, so Gatekeeper would normally refuse to open it ("Apple could not verify…"). To avoid that, the cask removes the quarantine flag from `/Applications/Kufi.app` after installing (`xattr -dr com.apple.quarantine`). That skips Apple's malware check for this app, so you're trusting this repo and its [release workflow](.github/workflows/release.yml), which builds every release from the tagged source on GitHub Actions. If you'd rather not, build it yourself (see below).
@@ -109,14 +109,17 @@ docker stop kufi-ntfy
   ```bash
   packaging/render-cask.sh 0.0.0 "$(printf '0%.0s' {1..64})" > build/kufi.rb && packaging/check-cask.sh build/kufi.rb
   ```
+- `CHANGELOG.md`: what's new in each version, for the people using Kufi. Bundled into the app for **Settings → What's New**, and used for the GitHub release notes
 - `assets/Kufi.icon`: app icon (Icon Composer); `Kufi.icns`/`Kufi.png` are prebuilt exports
 
 ### Releasing
+
+Pull requests with changes people would notice add a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md). To release, rename that heading to the version (`## 0.2.0`), add a new empty `## Unreleased` above it, merge that, then tag:
 
 ```bash
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-The [release workflow](.github/workflows/release.yml) runs the tests, builds `Kufi-0.2.0.zip` with that version in `Info.plist`, renders the cask and checks it with `brew style`, then publishes the GitHub release and updates `Casks/kufi.rb` in the tap. If the check fails, nothing is published. Users get it with their next `brew upgrade`. If a later step fails, fix the cause and re-run the workflow: it keeps a zip that's already on the release (and uses its checksum) and skips steps that are already done.
+After updating, Kufi points to its notes from the menu bar panel until they're opened or dismissed (fresh installs skip this). The [release workflow](.github/workflows/release.yml) first takes the version's section from `CHANGELOG.md` for the release notes (`./scripts/release-notes.sh 0.2.0` shows them) and stops if there isn't one. Then it runs the tests, builds `Kufi-0.2.0.zip` with that version in `Info.plist`, renders the cask and checks it with `brew style`, then publishes the GitHub release and updates `Casks/kufi.rb` in the tap. If the check fails, nothing is published. Users get it with their next `brew upgrade`. If a later step fails, fix the cause and re-run the workflow: it keeps a zip that's already on the release (and uses its checksum) and skips steps that are already done.
 
 The tap repo needs at least one commit on `main`, and this repo needs a secret `TAP_GITHUB_TOKEN`: a fine-grained token with **Contents: read and write** on `sndrnz/homebrew-tap` only.

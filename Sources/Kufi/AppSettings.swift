@@ -20,6 +20,7 @@ final class AppSettings {
         static let handledRequests = "handledRequests"
         static let history = "history"
         static let recentCount = "recentCount"
+        static let lastSeenVersion = "lastSeenVersion"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -69,6 +70,13 @@ final class AppSettings {
     /// Called after a buddy was added or removed, so the client can resubscribe.
     @ObservationIgnored var onChannelsChange: (() -> Void)?
     @ObservationIgnored var onNameChange: (() -> Void)?
+
+    /// The newest version whose release notes were shown (or that was freshly installed).
+    /// Missing for installs from before What's New, which counts as nothing seen yet.
+    var lastSeenVersion: AppVersion? {
+        get { defaults.string(forKey: Key.lastSeenVersion).flatMap(AppVersion.init) }
+        set { defaults.set(newValue?.description, forKey: Key.lastSeenVersion) }
+    }
 
     /// Unix time of the last ntfy message we processed; used to catch up after a restart.
     var lastEventTime: Int? {

@@ -32,6 +32,7 @@ struct Badge {
     static let noAnswer = Badge(symbol: "hourglass.bottomhalf.filled", colors: [Color(white: 0.6), Color(white: 0.4)])
     static let snoozed = Badge(symbol: "moon.zzz.fill", colors: [.indigo, .purple])
     static let missed = Badge(symbol: "bell.badge.fill", colors: [.orange, .pink])
+    static let whatsNew = Badge(symbol: "sparkles", colors: [.latte, .coffee])
 }
 
 struct BadgeView: View {

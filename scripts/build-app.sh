@@ -64,6 +64,8 @@ if ! $RELEASE; then
     plutil -replace CFBundleURLTypes.0.CFBundleURLSchemes -json "[\"$URL_SCHEME\"]" "$PLIST"
 fi
 echo "    $BUNDLE_ID, version $VERSION ($BUILD_NUMBER)"
+# Settings → What's New reads the release notes from here.
+cp CHANGELOG.md "$APP/Contents/Resources/CHANGELOG.md"
 
 echo "==> Compiling icon and accent color"
 # actool (full Xcode) turns the Icon Composer file into Assets.car + Kufi.icns. Only
