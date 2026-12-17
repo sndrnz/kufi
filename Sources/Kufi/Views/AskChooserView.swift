@@ -43,10 +43,16 @@ struct AskChooserView: View {
         if model.buddies.count > Self.visibleRows {
             ScrollViewReader { proxy in
                 ScrollView { rows }
+                    // An always visible scroll bar would take space from the rows.
+                    .scrollIndicators(.never)
                     // Half a row more shows that there's more to scroll to.
                     .frame(height: Self.rowHeight * (CGFloat(Self.visibleRows) - 0.5))
-                    .onAppear { proxy.scrollTo(chooser.selection) }
+                    // Unwrapped, as an optional ID doesn't match any row.
+                    .onAppear {
+                        if let selection = chooser.selection { proxy.scrollTo(selection) }
+                    }
                     .onChange(of: chooser.selection) { _, selection in
+                        guard let selection else { return }
                         withAnimation(.snappy(duration: 0.15)) { proxy.scrollTo(selection) }
                     }
             }
