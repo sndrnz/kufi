@@ -20,6 +20,7 @@ Markdown such as **bold** and [links](https://github.com/sndrnz/kufi) works.
 - The menu bar panel notices right away when a snooze ends, even while it's open.
 - The countdown in the menu bar shows the last minute in seconds. Prefer minutes only, or minutes and seconds all the way? Change it under **Appearance → Menu bar icon**.
 - Popups fade instead of shaking and zooming when **Reduce Motion** is turned on in the macOS accessibility settings.
+- **What's New** in the settings scrolls when there's a lot to read, instead of making the window very tall.
 
 ## 0.3.0
 
