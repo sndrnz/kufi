@@ -62,6 +62,8 @@ struct GeneralSettingsPane: View {
                 }
             }
 
+            ShortcutSection()
+
             QuietHoursSection()
 
             SettingsSection("Startup") {

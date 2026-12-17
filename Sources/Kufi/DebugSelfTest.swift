@@ -1,8 +1,9 @@
 #if DEBUG
 import AppKit
+import Carbon.HIToolbox
 import KufiCore
 
-/// End-to-end check of adding, asking and removing buddies and of quiet hours, with
+/// End-to-end check of adding, asking and removing buddies, quiet hours and the chooser, with
 /// throwaway identities in one process (popups muted), then exits. It sends a lot of
 /// messages, so run it against a local ntfy server rather than ntfy.sh (whose rate limit
 /// would also hit your real Kufi):
@@ -55,6 +56,13 @@ enum DebugSelfTest {
         let model = CoffeeModel(settings: AppSettings(defaults: defaults))
         model.debugMutePopups()
         return model
+    }
+
+    private static func key(_ code: UInt16, _ characters: String, modifiers: NSEvent.ModifierFlags = [],
+                            isRepeat: Bool = false) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0,
+                         context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                         isARepeat: isRepeat, keyCode: code)!
     }
 
     private static func run() async -> Int {
@@ -233,6 +241,9 @@ enum DebugSelfTest {
             alice2.client.state == .connected && bob.client.state == .connected
         }
 
+        // Waking up also reconnected Alice from before the relaunch, who'd take her requests.
+        alice.client.stop()
+
         // Bob adds Carol while Carol's Kufi isn't running; she gets him when it starts.
         let carol = makeModel("Carol")
         let carolLink = carol.settings.buddyLink.link
@@ -241,6 +252,46 @@ enum DebugSelfTest {
         carol.start()
         await waitFor("Carol's Kufi added Bob when it started") { carol.buddies.first?.displayName == "Bob" }
         await waitFor("Bob learned Carol's name") { bob.buddies.contains { $0.peerID != nil && $0.displayName == "Carol" } }
+
+        // Bob opens the chooser: Alice (1), whom he asked last, and Carol (2).
+        guard let carolID = bob.buddies.last?.id, bob.buddies.count == 2 else { return failures + 1 }
+        var closed = 0
+        func openChooser() -> AskChooser { AskChooser(model: bob) { closed += 1 } }
+        var chooser = openChooser()
+        check(chooser.selection == bobAliceID, "the chooser starts with the one Bob asked last")
+        chooser.handle(key(36, "\r", isRepeat: true))
+        chooser.handle(key(19, "2", modifiers: .command))
+        chooser.handle(key(22, "6"))
+        check(bob.pending.isEmpty && closed == 0, "held keys, other shortcuts and unused numbers do nothing")
+        chooser.handle(key(125, "\u{F701}", modifiers: [.function, .numericPad]))
+        check(chooser.selection == carolID, "the down arrow selects Carol")
+        chooser.handle(key(48, "\t"))
+        check(chooser.selection == bobAliceID, "Tab goes around to Alice")
+        chooser.handle(key(53, "\u{1B}"))
+        check(closed == 1 && bob.pending.isEmpty, "Esc closes the chooser without asking")
+        chooser = openChooser()
+        chooser.handle(key(19, "2"))
+        check(closed == 2 && Set(bob.pending.keys) == [carolID], "2 asks Carol right away")
+        await waitFor("Carol got the request") { carol.debugHasIncomingRequest }
+        chooser = openChooser()
+        check(chooser.selection == bobAliceID, "Carol can't be selected while Bob waits for her")
+        chooser.handle(key(36, "\r"))
+        await waitFor("Return asked Alice") { alice2.debugHasIncomingRequest }
+        check(closed == 3 && openChooser().selection == nil, "nobody is left to ask")
+        carol.debugAnswerIncoming(with: .cantRightNow)
+        alice2.debugAnswerIncoming(with: .cantRightNow)
+        await waitFor("Bob got both answers") { bob.pending.isEmpty }
+
+        // The global shortcut, with an event like the one macOS sends when it's pressed.
+        var presses = 0
+        let hotKey = HotKey { presses += 1 }
+        check(hotKey.register(GlobalShortcut(keyCode: 90, modifiers: [.control, .option, .shift, .command])),
+              "macOS accepts a shortcut")
+        var event: EventRef?
+        CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), 0, 0, &event)
+        SendEventToEventTarget(event, GetEventDispatcherTarget())
+        check(presses == 1, "pressing the shortcut is noticed")
+        hotKey.register(nil)
 
         // Upgrading from the single shared channel: Dave and Erin were paired before.
         let shared = Channel.generate(server: server)

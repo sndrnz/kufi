@@ -72,6 +72,7 @@ enum DebugSnapshots {
         customized.settings.countdownSymbol = .stopwatch
         customized.settings.countdownFormat = .seconds
         customized.settings.popupPosition = .topRight
+        customized.settings.askShortcut = GlobalShortcut(keyCode: 40, modifiers: [.control, .option])
         customized.settings.popupScreen = .main
         customized.settings.shakeStyle = .off
         customized.settings.requestSound = .none
@@ -110,6 +111,9 @@ enum DebugSnapshots {
                                             subtitle: "Alex should be on the way."))),
             ("toast", AnyView(ToastView(badge: .sent, title: "Coffee request sent",
                                         subtitle: "Waiting for an answer…"))),
+            ("chooser", AnyView(chooser(busy))),
+            ("chooser-single", AnyView(chooser(single))),
+            ("chooser-customized", AnyView(chooser(customized))),
             ("menubar-countdown", AnyView(MenuBarIcon(model: counting))),
             ("menubar-countdown-customized", AnyView(MenuBarIcon(model: customizedCounting))),
             ("menubar-icons", AnyView(HStack(spacing: 12) {
@@ -220,6 +224,12 @@ enum DebugSnapshots {
         try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: file)
         window.orderOut(nil)
         print(file.path)
+    }
+
+    private static func chooser(_ model: CoffeeModel) -> some View {
+        AskChooserView(chooser: AskChooser(model: model) {})
+            .environment(model)
+            .accentTheme(from: model.settings)
     }
 
     private static func panel(_ model: CoffeeModel) -> some View {
