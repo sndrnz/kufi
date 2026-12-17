@@ -3,19 +3,28 @@ import KufiCore
 import SwiftUI
 
 /// The icon in the menu bar: a cup (outlined while offline), an hourglass while waiting,
-/// plus the number of missed coffees.
+/// a timer with the minutes left while counting down to a coffee. Otherwise the number of
+/// missed coffees is next to it; never both, as the two numbers would be hard to tell apart.
 struct MenuBarIcon: View {
     let model: CoffeeModel
 
     var body: some View {
+        let minutes = model.pending.isEmpty ? model.countdownMinutes : nil
         let symbol = if !model.pending.isEmpty {
             "hourglass"
+        } else if minutes != nil {
+            "timer"
         } else if model.client.state == .connected {
             "cup.and.saucer.fill"
         } else {
             "cup.and.saucer"
         }
-        if model.unseenMissed > 0 {
+        if let minutes {
+            HStack(spacing: 2) {
+                Image(systemName: symbol)
+                Text("\(minutes)m")
+            }
+        } else if model.unseenMissed > 0 {
             HStack(spacing: 2) {
                 Image(systemName: symbol)
                 Text("\(model.unseenMissed)")
@@ -72,6 +81,7 @@ struct MenuBarPanel: View {
         .padding(14)
         .frame(width: 310)
         .animation(.snappy, value: model.pending)
+        .animation(.snappy, value: model.meetups)
         .animation(.snappy, value: buddies)
         .animation(.snappy, value: model.unseenReleaseNotes)
         .animation(.snappy, value: model.updateHint?.version)
@@ -197,8 +207,10 @@ private struct BuddyList: View {
                 BuddyPanelRow(
                     buddy: buddy,
                     pending: model.pending[buddy.id],
+                    meetup: model.meetups[buddy.id],
                     onAsk: { model.askForCoffee(buddy.id) },
-                    onCancel: { model.cancelRequest(buddy.id) }
+                    onCancel: { model.cancelRequest(buddy.id) },
+                    onCallOff: { model.callOffMeetup(buddy.id) }
                 )
                 .contentShape(.rect)
                 .contextMenu {
@@ -214,8 +226,10 @@ private struct BuddyList: View {
 private struct BuddyPanelRow: View {
     let buddy: Buddy
     let pending: CoffeeModel.PendingRequest?
+    let meetup: Meetup?
     let onAsk: () -> Void
     let onCancel: () -> Void
+    let onCallOff: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -237,6 +251,10 @@ private struct BuddyPanelRow: View {
                 CountdownBar(start: pending.sentAt, end: pending.expiresAt)
                     .padding(.leading, 40)
                     .transition(.opacity)
+            } else if let meetup {
+                CountdownBar(start: meetup.answeredAt, end: meetup.at)
+                    .padding(.leading, 40)
+                    .transition(.opacity)
             }
         }
         .padding(.horizontal, 8)
@@ -248,6 +266,11 @@ private struct BuddyPanelRow: View {
             TimelineView(.periodic(from: .now, by: 15)) { context in
                 Text("Asked \(RequestPopup.age(of: pending.sentAt, now: context.date))")
             }
+        } else if let meetup {
+            // Counts down on its own; the range must not be empty once the time has come.
+            let countdown = Text(timerInterval: min(.now, meetup.at)...meetup.at, countsDown: true)
+            Text("Coffee in \(countdown)")
+                .monospacedDigit()
         } else {
             Text(buddy.statusLine)
         }
@@ -258,6 +281,11 @@ private struct BuddyPanelRow: View {
             Button("Cancel", action: onCancel)
                 .buttonStyle(CapsuleButtonStyle())
                 .fixedSize()
+        } else if meetup != nil {
+            Button("Call Off", action: onCallOff)
+                .buttonStyle(CapsuleButtonStyle())
+                .fixedSize()
+                .help("Tell \(buddy.displayName) the coffee is off")
         } else {
             Button(action: onAsk) {
                 Label("Ask", systemImage: "cup.and.heat.waves.fill")
