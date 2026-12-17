@@ -176,6 +176,7 @@ struct BuddiesSettingsPane: View {
                     ForEach(Array(buddies.enumerated()), id: \.element.id) { index, buddy in
                         if index > 0 { SettingsDivider() }
                         BuddySettingsRow(buddy: buddy,
+                                         theme: theme(of: buddy.id),
                                          onShowHistory: { model.historyBuddyID = buddy.id },
                                          onRemove: { model.removeBuddy(buddy.id) })
                     }
@@ -195,6 +196,14 @@ struct BuddiesSettingsPane: View {
             model.historyBuddyID.flatMap(model.settings.buddy) != nil
         } set: { shown in
             if !shown { model.historyBuddyID = nil }
+        }
+    }
+
+    private func theme(of id: Buddy.ID) -> Binding<AccentTheme?> {
+        Binding {
+            model.settings.buddy(id)?.theme
+        } set: { theme in
+            model.settings.updateBuddy(id) { $0.theme = theme }
         }
     }
 
@@ -224,12 +233,14 @@ struct BuddiesSettingsPane: View {
     }
 }
 
-/// One buddy in the settings: who, since when, their history, and Remove.
+/// One buddy in the settings: who, since when, their options and history, and Remove.
 private struct BuddySettingsRow: View {
     let buddy: Buddy
+    @Binding var theme: AccentTheme?
     let onShowHistory: () -> Void
     let onRemove: () -> Void
 
+    @State private var showsOptions = false
     @State private var confirmRemove = false
 
     var body: some View {
@@ -242,6 +253,14 @@ private struct BuddySettingsRow: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 12)
+            Button { showsOptions = true } label: {
+                Image(systemName: "paintpalette")
+            }
+            .help("Choose a color for \(buddy.displayName)")
+            .accessibilityLabel("Color of \(buddy.displayName)")
+            .popover(isPresented: $showsOptions, arrowEdge: .bottom) {
+                BuddyOptionsView(theme: $theme)
+            }
             Button("History", action: onShowHistory)
             Button("Remove") { confirmRemove = true }
         }
@@ -253,6 +272,24 @@ private struct BuddySettingsRow: View {
         } message: {
             Text("You'll disappear from their Kufi too. You can add each other again any time.")
         }
+    }
+}
+
+/// What you can change about a single buddy, in a popover. Only on this Mac.
+struct BuddyOptionsView: View {
+    @Binding var theme: AccentTheme?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Color")
+                Text(theme?.name ?? "Same as the accent color")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            BuddyColorPicker(selection: $theme)
+        }
+        .padding(14)
     }
 }
 

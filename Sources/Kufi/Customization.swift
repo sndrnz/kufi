@@ -1,12 +1,13 @@
 import AppKit
+import KufiCore
 import SwiftUI
 
-// What each user can change under Settings → Appearance. The raw values are stored in the
+// What each user can change under Settings → Appearance (and per coffee buddy). The raw values are stored in the
 // user defaults, so don't rename the cases.
 
 // MARK: - Accent color
 
-/// The color of buttons, badges and avatars. Muted on purpose: the badges for answers
+/// The color of buttons, badges and avatars, also for a single buddy. Muted on purpose: the badges for answers
 /// keep their own, brighter colors, since those carry a meaning.
 enum AccentTheme: String, CaseIterable {
     case coffee
@@ -45,6 +46,14 @@ enum AccentTheme: String, CaseIterable {
     var gradientColors: [Color] { [highlight, base] }
 }
 
+extension Buddy {
+    /// The color picked for this buddy; `nil` for the accent color.
+    var theme: AccentTheme? {
+        get { color.flatMap(AccentTheme.init) }
+        set { color = newValue?.rawValue }
+    }
+}
+
 extension EnvironmentValues {
     @Entry var accentTheme = AccentTheme.coffee
 }
@@ -69,6 +78,15 @@ private struct AccentFromSettings: ViewModifier {
     }
 }
 
+private struct PopupThemeFromSettings: ViewModifier {
+    let settings: AppSettings
+    let buddyID: Buddy.ID?
+
+    func body(content: Content) -> some View {
+        content.environment(\.accentTheme, settings.popupTheme(for: buddyID))
+    }
+}
+
 private struct AccentTint: ViewModifier {
     @Environment(\.accentTheme) private var accentTheme
 
@@ -81,6 +99,12 @@ extension View {
     /// Uses the accent color from the settings, also when it changes while the view is open.
     func accentTheme(from settings: AppSettings) -> some View {
         modifier(AccentFromSettings(settings: settings))
+    }
+
+    /// Uses the color for a popup about a buddy: theirs or the accent color, depending on
+    /// the settings.
+    func popupTheme(for buddyID: Buddy.ID?, from settings: AppSettings) -> some View {
+        modifier(PopupThemeFromSettings(settings: settings, buddyID: buddyID))
     }
 
     /// Tints a control with the accent color.

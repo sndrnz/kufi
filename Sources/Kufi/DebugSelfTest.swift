@@ -131,6 +131,9 @@ enum DebugSelfTest {
         try? await Task.sleep(for: .seconds(3))
         check(alice.buddies.count == 1 && bob.buddies.count == 1, "still buddies a few seconds later")
 
+        // Alice gives Bob a color.
+        if let bobID = alice.buddies.first?.id { alice.settings.updateBuddy(bobID) { $0.theme = .matcha } }
+
         // Alice relaunches: catching up replays the old add/bye, which must change nothing.
         alice.client.stop()
         let alice2 = makeModel("Alice", fresh: false)
@@ -138,6 +141,7 @@ enum DebugSelfTest {
         await waitFor("relaunched Alice is connected") { alice2.client.state == .connected }
         try? await Task.sleep(for: .seconds(3))
         check(alice2.buddies.map(\.displayName) == ["Bob"], "relaunched Alice still has exactly Bob")
+        check(alice2.settings.popupTheme(for: alice2.buddies.first?.id) == .matcha, "relaunched Alice still has Bob's color")
         check(alice2.recentActivity.map(\.kind).contains(.youAnswered(.onMyWay)),
               "relaunched Alice still has her recent activity")
         check(bob.buddies.count == 1, "Bob still has Alice")

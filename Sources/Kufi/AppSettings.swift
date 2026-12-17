@@ -29,6 +29,7 @@ final class AppSettings {
         static let checkForUpdates = "checkForUpdates"
         static let dismissedUpdate = "dismissedUpdate"
         static let accentTheme = "accentTheme"
+        static let buddyColorPopups = "buddyColorPopups"
         static let menuBarSymbol = "menuBarSymbol"
         static let countdownSymbol = "countdownSymbol"
         static let countdownFormat = "countdownFormat"
@@ -122,6 +123,11 @@ final class AppSettings {
 
     var accentTheme: AccentTheme {
         didSet { defaults.set(accentTheme.rawValue, forKey: Key.accentTheme) }
+    }
+
+    /// Popups about a buddy use that buddy's color instead of the accent color.
+    var buddyColorPopups: Bool {
+        didSet { defaults.set(buddyColorPopups, forKey: Key.buddyColorPopups) }
     }
 
     var menuBarSymbol: MenuBarSymbol {
@@ -256,6 +262,7 @@ final class AppSettings {
         checkForUpdates = defaults.object(forKey: Key.checkForUpdates) as? Bool ?? true
         dismissedUpdate = defaults.string(forKey: Key.dismissedUpdate).flatMap(AppVersion.init)
         accentTheme = choice(Key.accentTheme, default: .coffee)
+        buddyColorPopups = defaults.object(forKey: Key.buddyColorPopups) as? Bool ?? true
         menuBarSymbol = choice(Key.menuBarSymbol, default: .cup)
         countdownSymbol = choice(Key.countdownSymbol, default: .timer)
         countdownFormat = choice(Key.countdownFormat, default: .hybrid)
@@ -316,6 +323,12 @@ final class AppSettings {
         var buddy = buddies[index]
         change(&buddy)
         if buddy != buddies[index] { buddies[index] = buddy }
+    }
+
+    /// The colors for a popup: the buddy's own, if it's about one who has a color.
+    func popupTheme(for id: Buddy.ID?) -> AccentTheme {
+        guard buddyColorPopups, let buddy = id.flatMap(buddy) else { return accentTheme }
+        return buddy.theme ?? accentTheme
     }
 
     func removeBuddy(_ id: Buddy.ID) {

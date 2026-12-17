@@ -14,6 +14,7 @@ Markdown such as **bold** and [links](https://github.com/sndrnz/kufi) works.
 ## Unreleased
 
 - **Make Kufi yours.** The new **Appearance** tab in the settings lets you pick an accent color, the menu bar icon and how the countdown looks.
+- **A color for each coffee buddy.** Click the palette next to someone under **Coffee Buddies** to tell them apart at a glance. Their requests pop up in their color too; to keep popups in the accent color, turn off **Popups in buddy colors** under **Appearance**.
 - **Popups your way.** Choose where they appear, how wildly they shake and which sound they play, or turn shake and sound off. **Test popup** moved there too, so you can try it right away.
 - **Quiet hours.** Kufi can snooze by itself outside the hours and days you choose, e.g. in the evening and on weekends. Turn it on under **General → Quiet hours**. The menu bar panel shows until when it's quiet, and **Resume** lets coffee requests through until the next quiet hours start.
 - **Popups on the screen you want.** With several displays, popups open on the one with the pointer, or always on your main display if you choose that under **Appearance → Popup**.

@@ -328,10 +328,11 @@ struct StatusPill: View {
 
 // MARK: - Buddies
 
-/// Initials on a circle in the accent color.
+/// Initials on a circle in the buddy's color, or the accent color if they have none.
 struct BuddyAvatar: View {
     let buddy: Buddy
     var size: CGFloat = 30
+    @Environment(\.accentTheme) private var accentTheme
 
     var body: some View {
         Text(Self.initials(of: buddy.displayName))
@@ -339,6 +340,7 @@ struct BuddyAvatar: View {
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(.accentGradient, in: .circle)
+            .environment(\.accentTheme, buddy.theme ?? accentTheme)
     }
 
     static func initials(of name: String) -> String {

@@ -23,6 +23,10 @@ public struct Buddy: Codable, Identifiable, Equatable, Sendable {
     public var origin: Origin
     public var addedAt: Date
     public var lastCoffeeAt: Date?
+    /// The color you picked for them, by name; `nil` for the app's accent color. Only on this
+    /// Mac, they never see it. A plain string, so a color this version doesn't know (e.g.
+    /// after a downgrade) can't make the whole list unreadable.
+    public var color: String?
 
     public init(
         id: UUID = UUID(),
@@ -32,7 +36,8 @@ public struct Buddy: Codable, Identifiable, Equatable, Sendable {
         peerKey: Data? = nil,
         origin: Origin,
         addedAt: Date = .now,
-        lastCoffeeAt: Date? = nil
+        lastCoffeeAt: Date? = nil,
+        color: String? = nil
     ) {
         self.id = id
         self.channel = channel
@@ -42,6 +47,7 @@ public struct Buddy: Codable, Identifiable, Equatable, Sendable {
         self.origin = origin
         self.addedAt = addedAt
         self.lastCoffeeAt = lastCoffeeAt
+        self.color = color
     }
 
     public static let placeholderName = "Coffee buddy"
