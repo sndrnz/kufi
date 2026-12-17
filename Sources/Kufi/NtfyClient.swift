@@ -51,7 +51,7 @@ final class NtfyClient {
     ///   on that connection, so nothing is lost while offline.
     func start(channels: [Channel], since: String?) {
         stop()
-        current = Subscription.group(channels)
+        current = Self.subscriptions(to: channels)
         for subscription in current {
             connectionStates[subscription.server] = .connecting
             subscriptions.append(Task { [weak self] in
@@ -62,8 +62,16 @@ final class NtfyClient {
 
     /// Restarts only if the set of topics changed.
     func update(channels: [Channel], since: String?) {
-        guard Subscription.group(channels) != current else { return }
+        guard Self.subscriptions(to: channels) != current else { return }
         start(channels: channels, since: since)
+    }
+
+    private static func subscriptions(to channels: [Channel]) -> [Subscription] {
+        #if DEBUG || KUFI_DEV
+        Subscription.group(channels.filter { !DummyBuddies.owns($0) })
+        #else
+        Subscription.group(channels)
+        #endif
     }
 
     func stop() {
@@ -74,6 +82,12 @@ final class NtfyClient {
     }
 
     func publish(_ message: KufiMessage, to channel: Channel) async throws {
+        #if DEBUG || KUFI_DEV
+        if DummyBuddies.owns(channel) {
+            try DummyBuddies.receive(message, on: channel) { [weak self] in self?.onEvent?($0, channel) }
+            return
+        }
+        #endif
         var request = URLRequest(url: channel.url)
         request.httpMethod = "POST"
         request.httpBody = Data(message.encoded().utf8)

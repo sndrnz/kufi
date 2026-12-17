@@ -9,6 +9,9 @@ import SwiftUI
 /// It appears with a scale-and-fade from its center and disappears with the reverse.
 /// The animation runs on the content layer (not in SwiftUI), so it can't get mixed up
 /// with the window being sized and positioned.
+///
+/// The chooser is the exception: it takes the keyboard (see `present(onKeyDown:onResignKey:)`),
+/// though still without activating Kufi.
 final class FloatingPanel: NSPanel {
     enum Placement {
         /// Requests and answers, where the user wants them.
@@ -26,6 +29,12 @@ final class FloatingPanel: NSPanel {
     private let screenChoice: PopupScreen
     private let container = NSView()
     private var isDismissing = false
+    private var onKeyDown: ((NSEvent) -> Void)?
+    private var onResignKey: (() -> Void)?
+
+    var isCard: Bool {
+        if case .card = placement { true } else { false }
+    }
 
     init<Content: View>(placement: Placement, on screen: PopupScreen, @ViewBuilder content: () -> Content) {
         self.placement = placement
@@ -62,6 +71,36 @@ final class FloatingPanel: NSPanel {
     // Allows clicking the buttons; the panel still doesn't activate the app.
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// Like `present()`, but takes the keyboard until it's dismissed.
+    /// - Parameter onResignKey: called when something else takes the keyboard, e.g. after a
+    ///   click in another window.
+    func present(onKeyDown: @escaping (NSEvent) -> Void, onResignKey: @escaping () -> Void) {
+        self.onKeyDown = onKeyDown
+        present()
+        makeKey()
+        self.onResignKey = onResignKey
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, let onKeyDown {
+            onKeyDown(event)
+        } else {
+            super.sendEvent(event)
+        }
+    }
+
+    /// Comes before the main menu, where ⌘Q would quit Kufi although another app looks active.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown, let onKeyDown else { return super.performKeyEquivalent(with: event) }
+        onKeyDown(event)
+        return true
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        onResignKey?()
+    }
 
     func present() {
         let screens = NSScreen.screens
@@ -106,15 +145,20 @@ final class FloatingPanel: NSPanel {
     func dismiss() {
         guard !isDismissing, isVisible else { return }
         isDismissing = true
+        onResignKey = nil
+        // The other app only gets the keyboard back once the panel is gone, so be quick, and
+        // ignore key presses until then.
+        let duration = onKeyDown == nil ? 0.2 : 0.1
+        if onKeyDown != nil { onKeyDown = { _ in } }
 
         if !Self.reduceMotion {
             let shrink = CABasicAnimation()
-            shrink.duration = 0.2
+            shrink.duration = duration
             shrink.timingFunction = CAMediaTimingFunction(name: .easeIn)
             animateScale(from: 1, to: Self.hiddenScale, with: shrink)
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.2
+            context.duration = duration
             context.timingFunction = CAMediaTimingFunction(name: .easeIn)
             animator().alphaValue = 0
         } completionHandler: { [weak self] in

@@ -38,6 +38,7 @@ final class AppSettings {
         static let requestSound = "requestSound"
         static let repeatRequestSound = "repeatRequestSound"
         static let playAnswerSounds = "playAnswerSounds"
+        static let askShortcut = "askShortcut"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -99,6 +100,15 @@ final class AppSettings {
     }
 
     // MARK: -
+
+    /// Opens the chooser from any app; off until you record one, as any default would clash
+    /// with some app.
+    var askShortcut: GlobalShortcut? {
+        didSet {
+            defaults.set(askShortcut?.encoded(), forKey: Key.askShortcut)
+            onAskShortcutChange?()
+        }
+    }
 
     /// How many events the menu bar panel shows under "Recent"; 0 hides the list.
     var recentCount: Int {
@@ -191,6 +201,7 @@ final class AppSettings {
     @ObservationIgnored var onNameChange: (() -> Void)?
     @ObservationIgnored var onCheckForUpdatesChange: (() -> Void)?
     @ObservationIgnored var onCountdownFormatChange: (() -> Void)?
+    @ObservationIgnored var onAskShortcutChange: (() -> Void)?
     /// Called after a change to anything in `snoozeSchedule`.
     @ObservationIgnored var onSnoozeChange: (() -> Void)?
 
@@ -253,6 +264,7 @@ final class AppSettings {
         recentCount = (defaults.object(forKey: Key.recentCount) as? Int)
             .flatMap { Self.recentCountOptions.contains($0) ? $0 : nil }
             ?? Self.defaultRecentCount
+        askShortcut = defaults.data(forKey: Key.askShortcut).flatMap(GlobalShortcut.decode)
         checkForUpdates = defaults.object(forKey: Key.checkForUpdates) as? Bool ?? true
         dismissedUpdate = defaults.string(forKey: Key.dismissedUpdate).flatMap(AppVersion.init)
         accentTheme = choice(Key.accentTheme, default: .coffee)

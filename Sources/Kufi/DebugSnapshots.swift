@@ -72,6 +72,7 @@ enum DebugSnapshots {
         customized.settings.countdownSymbol = .stopwatch
         customized.settings.countdownFormat = .seconds
         customized.settings.popupPosition = .topRight
+        customized.settings.askShortcut = GlobalShortcut(keyCode: 40, modifiers: [.control, .option])
         customized.settings.popupScreen = .main
         customized.settings.shakeStyle = .off
         customized.settings.requestSound = .none
@@ -100,6 +101,9 @@ enum DebugSnapshots {
         customized.settings.quietHours = QuietHours(availableFrom: 22 * 60, availableTo: 6 * 60, availableDays: [1, 6, 7])
         customized.settings.quietHoursEnabled = true
 
+        // More buddies than fit in the chooser, or have a number key.
+        let dummies = model("dummies", buddies: DummyBuddies.all)
+
         let answer = CoffeeAnswer.onMyWay
         let views: [(String, AnyView)] = [
             ("request", AnyView(RequestPopup(senderName: "Alex", sentAt: .now.addingTimeInterval(-150),
@@ -110,6 +114,9 @@ enum DebugSnapshots {
                                             subtitle: "Alex should be on the way."))),
             ("toast", AnyView(ToastView(badge: .sent, title: "Coffee request sent",
                                         subtitle: "Waiting for an answer…"))),
+            ("chooser", AnyView(chooser(busy))),
+            ("chooser-single", AnyView(chooser(single))),
+            ("chooser-customized", AnyView(chooser(customized))),
             ("menubar-countdown", AnyView(MenuBarIcon(model: counting))),
             ("menubar-countdown-customized", AnyView(MenuBarIcon(model: customizedCounting))),
             ("menubar-icons", AnyView(HStack(spacing: 12) {
@@ -165,6 +172,8 @@ enum DebugSnapshots {
             ("appearance-customized", AnyView(AppearanceSettingsPane().environment(customized)
                 .accentTheme(from: customized.settings))),
             ("buddies-empty", AnyView(BuddiesSettingsPane().environment(empty))),
+            ("chooser-scrolling", AnyView(chooser(dummies).environment(\.opaqueCards, true))),
+            ("buddies-dummies", AnyView(BuddiesSettingsPane().environment(dummies))),
             ("buddies", AnyView(BuddiesSettingsPane().environment(busy))),
             ("history", AnyView(BuddyHistoryView(buddy: alex).environment(busy))),
             ("history-empty", AnyView(BuddyHistoryView(buddy: maya).environment(busy))),
@@ -220,6 +229,12 @@ enum DebugSnapshots {
         try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: file)
         window.orderOut(nil)
         print(file.path)
+    }
+
+    private static func chooser(_ model: CoffeeModel) -> some View {
+        AskChooserView(chooser: AskChooser(model: model) {})
+            .environment(model)
+            .accentTheme(from: model.settings)
     }
 
     private static func panel(_ model: CoffeeModel) -> some View {

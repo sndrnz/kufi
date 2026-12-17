@@ -83,6 +83,11 @@ public struct CoffeeHistory: Equatable, Sendable {
         events.filter { $0.buddyID == buddyID }
     }
 
+    /// Who you asked for coffee last, out of these buddies.
+    public func lastAsked(among ids: [Buddy.ID]) -> Buddy.ID? {
+        events.first { $0.kind == .youAsked && $0.buddyID.map(ids.contains) == true }?.buddyID
+    }
+
     /// Moves a buddy's history to another entry for the same person (when a migrated
     /// buddy is replaced by one on a new private channel).
     public mutating func reassign(from old: Buddy.ID, to new: Buddy.ID) {

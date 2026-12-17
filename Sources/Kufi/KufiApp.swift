@@ -58,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// `open kufi://coffee?to=Name` asks someone for coffee (handy for Raycast/Alfred/Shortcuts
-    /// hotkeys). Without `to`, it asks your only coffee buddy.
+    /// hotkeys). Without `to`, it asks your only coffee buddy, or opens the chooser.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where url.scheme == Bundle.main.kufiURLScheme && url.host() == "coffee" {
             let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?

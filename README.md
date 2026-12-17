@@ -13,6 +13,7 @@ A tiny macOS menu bar app for asking your colleagues to grab a coffee. Messages 
 - If nobody answers, the popup nags (sound + shake) every minute and gives up after 10 minutes. You get a "didn't see it" note, they get a missed-coffee counter in the menu bar.
 - **Snooze** (30 min / 1 h / 2 h / rest of today) for meetings and screen sharing. Requests are answered automatically with "do not disturb".
 - **Quiet hours** snooze on a schedule, e.g. outside 8:00–17:00 and on weekends. They're off until you turn them on under **Settings → General**. The panel shows until when it's quiet; **Resume** lets requests through until the next quiet hours start.
+- **Ask without the mouse:** record a global shortcut under **Settings → General** and pick who to ask from any app (see [Shortcut](#shortcut)).
 - **Make it yours** under **Settings → Appearance**: accent color, menu bar icon, countdown style, and where popups appear (also on which screen), how they shake and what they sound like.
 
 Built with SwiftUI (`MenuBarExtra`, `Settings`, `@Observable`) and the macOS 26 design, including Liquid Glass popups.
@@ -54,9 +55,17 @@ The **Coffee Buddies** tab lists everyone, with your last coffee together. **His
 
 Upgrading from the version with a single shared channel keeps your pairing: the old channel becomes your first coffee buddy. Once you both run the new version and one of you adds the other by link, the old channel is replaced.
 
-## Hotkey
+## Shortcut
 
-`open kufi://coffee?to=Alex` asks Alex for coffee, so you can bind it to a global shortcut with Raycast, Alfred, Shortcuts or similar. With only one coffee buddy, `open kufi://coffee` is enough.
+Click **Record Shortcut** under **Settings → General** and press the keys you want, e.g. ⌃⌥K. The shortcut works in every app and opens a chooser with all your coffee buddies:
+
+- **↩** asks the selected one. That's the one you asked last, or pick another with **↑** and **↓**.
+- **1**–**9** asks that buddy right away.
+- **esc**, the shortcut again or a click elsewhere closes it.
+
+Buddies you're already waiting for, or having coffee with in a few minutes, can't be asked again. There's no shortcut until you record one, and it needs no special permissions.
+
+To ask one person directly from Raycast, Alfred, Shortcuts or similar, use `open kufi://coffee?to=Alex`. `open kufi://coffee` opens the chooser, or asks right away if you have only one coffee buddy.
 
 ## How it works
 
@@ -81,13 +90,16 @@ Besides ntfy, Kufi only talks to GitHub, to tell you about updates: when it star
 
 ```bash
 swift build          # debug build
-swift test           # unit tests (message format, ntfy parsing, links, keys, buddies, quiet hours)
+swift test           # unit tests (message format, ntfy parsing, links, keys, buddies, quiet hours, shortcut)
 open Package.swift   # work in Xcode, with SwiftUI previews for the popups
 
 # "Kufi Dev.app" (bundle id dev.sndrnz.Kufi.dev, URL kufi-dev://coffee) with its own settings,
 # channel and blueprint icon, to run next to the installed Kufi. --install copies it to /Applications.
 # Add --release for the real Kufi.app and Kufi.zip (see "Build from source").
 ./scripts/build-app.sh --install
+
+# To try things out without bothering anyone, add the dummy buddies in Kufi Dev under
+# Settings → Coffee Buddies → Testing. They answer by themselves, and nothing goes online.
 
 # Render the popups, the menu bar panel and the settings window to PNGs (light + dark).
 # Glass/materials can't be rendered offscreen, so cards are drawn solid.
@@ -108,10 +120,11 @@ docker stop kufi-ntfy
 - `Sources/Kufi/CoffeeModel.swift`: the app logic (buddies, asking, answering, timeouts, "In 5 min" countdowns, snooze and quiet hours)
 - `Sources/Kufi/UpdateChecker.swift`: asks GitHub for the latest release; parsing and when to check are in `KufiCore/UpdateCheck.swift`
 - `Sources/Kufi/HomebrewUpdater.swift`: the **Update** button, running `brew` (see `KufiCore/Homebrew.swift`)
+- `Sources/Kufi/AskChooser.swift`: the chooser's selection and keys; `Sources/Kufi/HotKey.swift` registers the global shortcut with macOS. Their logic is in `KufiCore/AskChoices.swift` and `KufiCore/GlobalShortcut.swift`
 - `Sources/Kufi/Customization.swift`: the choices under **Settings → Appearance** (accent colors, icons, popup position, shake, sounds); the countdown formats are in `KufiCore/CountdownFormat.swift`, the choice of screen in `KufiCore/PopupScreen.swift`
 - `Sources/KufiCore/QuietHours.swift`: the quiet hours schedule and how it works together with snoozing by hand
 - `Sources/Kufi/Views`: SwiftUI views (menu bar panel, popups, settings, theme)
-- `Sources/Kufi/FloatingPanel.swift`: the one AppKit piece; SwiftUI can't create a window that floats over full-screen apps without stealing focus
+- `Sources/Kufi/FloatingPanel.swift`: the one AppKit piece; SwiftUI can't create a window that floats over full-screen apps without stealing focus, or takes the keyboard without activating Kufi (the chooser)
 - `scripts/build-app.sh`: universal (Apple silicon + Intel) `.app` bundle, ad-hoc signed; `Kufi Dev.app` by default, `Kufi.app` and its zip with `--release`
 - `packaging/kufi.rb`: Homebrew cask template, rendered by `packaging/render-cask.sh` and published to [sndrnz/homebrew-tap](https://github.com/sndrnz/homebrew-tap) on release. Change the cask here, not in the tap: each release overwrites the tap's copy. Pull requests that touch `packaging/` check it with `brew style`; to check locally:
 

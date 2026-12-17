@@ -92,6 +92,9 @@ final class CoffeeModel {
     }
 
     @ObservationIgnored private let popups: PopupPresenter
+    @ObservationIgnored private lazy var hotKey = HotKey { [weak self] in self?.toggleChooser() }
+    /// macOS didn't accept the shortcut from the settings.
+    private(set) var isShortcutRefused = false
     /// The request popup currently on screen.
     @ObservationIgnored private var incoming: Incoming?
     /// Requests from other buddies that arrived while a popup was already open.
@@ -124,7 +127,12 @@ final class CoffeeModel {
             unseenReleaseNotes = !notes.unseen(since: settings.lastSeenVersion, upTo: version).isEmpty
         }
         client.onEvent = { [weak self] event, channel in self?.handle(event, on: channel) }
-        settings.onChannelsChange = { [weak self] in self?.resubscribe() }
+        settings.onChannelsChange = { [weak self] in
+            // Its numbers and size no longer fit.
+            self?.popups.closeChooser()
+            self?.resubscribe()
+        }
+        settings.onAskShortcutChange = { [weak self] in self?.registerShortcut() }
         settings.onNameChange = { [weak self] in self?.scheduleNameChangeHello() }
         settings.onCheckForUpdatesChange = { [weak self] in
             guard let self else { return }
@@ -159,6 +167,7 @@ final class CoffeeModel {
 
     func start() {
         connect()
+        registerShortcut()
         updates.setEnabled(settings.checkForUpdates)
         // After upgrading from the single-channel version, introduce ourselves once so a
         // buddy on the new version learns our name (older versions ignore hellos).
@@ -365,7 +374,7 @@ final class CoffeeModel {
         }
     }
 
-    /// For `kufi://coffee?to=Name`. Without a name it asks your only buddy.
+    /// For `kufi://coffee?to=Name`. Without a name it asks your only buddy, or lets you choose.
     func askForCoffee(named name: String?) {
         let candidates = settings.buddies
         let match: Buddy? = if let name, !name.isEmpty {
@@ -379,14 +388,55 @@ final class CoffeeModel {
 
         if let match {
             askForCoffee(match.id, confirm: true)
-        } else if candidates.isEmpty {
-            popups.showToast(badge: .warning, title: "No coffee buddies yet",
-                             subtitle: "Add someone in Kufi's settings first.")
-        } else if let name, !name.isEmpty {
+        } else if let name, !name.isEmpty, !candidates.isEmpty {
             popups.showToast(badge: .warning, title: "No coffee buddy named “\(name)”")
         } else {
-            popups.showToast(badge: .warning, title: "Who do you want to ask?",
-                             subtitle: "Use kufi://coffee?to=Name with several buddies.", duration: 6)
+            showChooser()
+        }
+    }
+
+    // MARK: - Chooser
+
+    /// Who can be asked right now.
+    var askChoices: AskChoices {
+        AskChoices(buddies.map { .init(id: $0.id, isAvailable: pending[$0.id] == nil && meetups[$0.id] == nil) })
+    }
+
+    var lastAsked: Buddy.ID? { settings.history.lastAsked(among: buddies.map(\.id)) }
+
+    /// What the global shortcut does.
+    private func toggleChooser() {
+        if popups.isChooserOpen {
+            popups.closeChooser()
+        } else {
+            showChooser()
+        }
+    }
+
+    private func showChooser() {
+        if buddies.isEmpty {
+            popups.showToast(badge: .warning, title: "No coffee buddies yet",
+                             subtitle: "Add someone in Kufi's settings first.")
+        } else if let incoming {
+            // The chooser would cover the request.
+            popups.nag()
+            popups.showToast(badge: .coffee, title: "\(senderName(of: incoming.request)) is asking you",
+                             subtitle: "Answer first, then ask someone else.")
+        } else {
+            popups.showChooser(for: self)
+        }
+    }
+
+    private func registerShortcut() {
+        isShortcutRefused = !hotKey.register(settings.askShortcut)
+    }
+
+    /// While recording a new shortcut, the current one must reach the settings.
+    func pauseShortcut(_ isPaused: Bool) {
+        if isPaused {
+            hotKey.register(nil)
+        } else {
+            registerShortcut()
         }
     }
 

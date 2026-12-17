@@ -270,7 +270,7 @@ private struct BuddyPanelRow: View {
                     Text(buddy.displayName)
                         .font(.system(.body, design: .rounded, weight: .semibold))
                         .lineLimit(1)
-                    subtitle
+                    BuddyStatusText(buddy: buddy, pending: pending, meetup: meetup)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -290,21 +290,6 @@ private struct BuddyPanelRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
-    }
-
-    @ViewBuilder private var subtitle: some View {
-        if let pending {
-            TimelineView(.periodic(from: .now, by: 15)) { context in
-                Text("Asked \(RequestPopup.age(of: pending.sentAt, now: context.date))")
-            }
-        } else if let meetup {
-            // Counts down on its own; the range must not be empty once the time has come.
-            let countdown = Text(timerInterval: min(.now, meetup.at)...meetup.at, countsDown: true)
-            Text("Coffee in \(countdown)")
-                .monospacedDigit()
-        } else {
-            Text(buddy.statusLine)
-        }
     }
 
     @ViewBuilder private var trailing: some View {

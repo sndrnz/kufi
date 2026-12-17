@@ -347,6 +347,28 @@ struct BuddyAvatar: View {
     }
 }
 
+/// What's going on with a buddy: waiting for an answer, about to have coffee, or the last one.
+struct BuddyStatusText: View {
+    let buddy: Buddy
+    let pending: CoffeeModel.PendingRequest?
+    let meetup: Meetup?
+
+    var body: some View {
+        if let pending {
+            TimelineView(.periodic(from: .now, by: 15)) { context in
+                Text("Asked \(RequestPopup.age(of: pending.sentAt, now: context.date))")
+            }
+        } else if let meetup {
+            // Counts down on its own; the range must not be empty once the time has come.
+            let countdown = Text(timerInterval: min(.now, meetup.at)...meetup.at, countsDown: true)
+            Text("Coffee in \(countdown)")
+                .monospacedDigit()
+        } else {
+            Text(buddy.statusLine)
+        }
+    }
+}
+
 extension Buddy {
     /// "Last coffee 2 hours ago", "Added you today", "Added 12 Dec".
     var statusLine: String {

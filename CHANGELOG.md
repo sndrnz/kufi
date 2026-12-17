@@ -13,6 +13,7 @@ Markdown such as **bold** and [links](https://github.com/sndrnz/kufi) works.
 
 ## Unreleased
 
+- **Ask with a shortcut.** Record a global shortcut under **General → Shortcut** and press it in any app to choose who to ask: **↩** asks the one you asked last, **1**–**9** asks that buddy right away. With several buddies, `kufi://coffee` opens the same chooser.
 - **Make Kufi yours.** The new **Appearance** tab in the settings lets you pick an accent color, the menu bar icon and how the countdown looks.
 - **Popups your way.** Choose where they appear, how wildly they shake and which sound they play, or turn shake and sound off. **Test popup** moved there too, so you can try it right away.
 - **Quiet hours.** Kufi can snooze by itself outside the hours and days you choose, e.g. in the evening and on weekends. Turn it on under **General → Quiet hours**. The menu bar panel shows until when it's quiet, and **Resume** lets coffee requests through until the next quiet hours start.
