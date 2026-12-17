@@ -8,34 +8,42 @@ struct WhatsNewSettingsPane: View {
     @Environment(CoffeeModel.self) private var model
 
     static let releasesURL = URL(string: "https://github.com/sndrnz/kufi/releases")!
+    /// About as tall as the other tabs, however long the notes are.
+    private static let maxHeight: CGFloat = 520
 
     var body: some View {
-        SettingsPane {
-            if let update = model.availableUpdate {
-                AvailableUpdateSection(update: update)
-            }
-            if model.releaseNotes.isEmpty {
-                SettingsSection("What's New") {
-                    SettingsRow("No release notes in this build") { EmptyView() }
+        ScrollView {
+            SettingsPane {
+                if let update = model.availableUpdate {
+                    AvailableUpdateSection(update: update)
                 }
-            }
-            ForEach(model.releaseNotes) { release in
-                SettingsSection(title(for: release)) {
-                    SettingsBlock {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(Array(release.items.enumerated()), id: \.offset) { _, item in
-                                ReleaseNoteItem(markdown: item)
+                if model.releaseNotes.isEmpty {
+                    SettingsSection("What's New") {
+                        SettingsRow("No release notes in this build") { EmptyView() }
+                    }
+                }
+                ForEach(model.releaseNotes) { release in
+                    SettingsSection(title(for: release)) {
+                        SettingsBlock {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(Array(release.items.enumerated()), id: \.offset) { _, item in
+                                    ReleaseNoteItem(markdown: item)
+                                }
                             }
                         }
                     }
                 }
-            }
-            HStack {
-                Spacer()
-                Link("All Releases on GitHub", destination: Self.releasesURL)
-                    .font(.callout)
+                HStack {
+                    Spacer()
+                    Link("All Releases on GitHub", destination: Self.releasesURL)
+                        .font(.callout)
+                }
             }
         }
+        .scrollBounceBehavior(.basedOnSize)
+        // As tall as the notes, up to the limit; from there on they scroll.
+        .frame(maxHeight: Self.maxHeight)
+        .fixedSize(horizontal: false, vertical: true)
         .onAppear { model.markReleaseNotesSeen() }
     }
 
