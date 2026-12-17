@@ -13,6 +13,8 @@ Markdown such as **bold** and [links](https://github.com/sndrnz/kufi) works.
 
 ## Unreleased
 
+- **Check for updates yourself.** Click **Check Now** under **About → Updates**, even with the automatic check turned off.
+
 ## 0.2.0
 
 - **History per coffee buddy.** Right-click a buddy in the menu bar panel and choose **Show History…**, or click **History** in the settings. Your coffee activity now stays across restarts.

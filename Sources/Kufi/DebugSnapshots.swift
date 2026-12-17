@@ -52,6 +52,14 @@ enum DebugSnapshots {
         failed.updates.debugSetLatest(outdated.updates.latest!)
         failed.homebrew.debugPretend(brew: "/opt/homebrew/bin/brew", state: .failed("Couldn't download the update"))
 
+        // Manual checks: nothing newer, still running, and without a network.
+        let latest = model("latest", buddies: [alex], version: "0.3.0")
+        latest.updates.debugSetLatest(outdated.updates.latest!)
+        let checking = model("checking", buddies: [alex], version: "0.1.1")
+        checking.updates.debugSetManualCheck(.checking)
+        let offline = model("offline", buddies: [alex], version: "0.1.1")
+        offline.updates.debugSetManualCheck(.failed)
+
         let answer = CoffeeAnswer.onMyWay
         let views: [(String, AnyView)] = [
             ("request", AnyView(RequestPopup(senderName: "Alex", sentAt: .now.addingTimeInterval(-150),
@@ -98,6 +106,10 @@ enum DebugSnapshots {
             ("whats-new", AnyView(WhatsNewSettingsPane().environment(single))),
             ("whats-new-update", AnyView(WhatsNewSettingsPane().environment(outdated))),
             ("about", AnyView(AboutSettingsPane().environment(single))),
+            ("about-latest", AnyView(AboutSettingsPane().environment(latest))),
+            ("about-update", AnyView(AboutSettingsPane().environment(outdated))),
+            ("about-checking", AnyView(AboutSettingsPane().environment(checking))),
+            ("about-check-failed", AnyView(AboutSettingsPane().environment(offline))),
             ("whats-new-update-failed", AnyView(WhatsNewSettingsPane().environment(failed))),
         ]
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {

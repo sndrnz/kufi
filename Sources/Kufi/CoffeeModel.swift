@@ -576,7 +576,7 @@ final class CoffeeModel {
 
     // MARK: - Updates
 
-    /// A newer version than this one, while checking for updates is on.
+    /// A newer version than this one, if an automatic or manual check found one.
     var availableUpdate: LatestRelease? {
         guard let latest = updates.latest, UpdateCheck.isNewer(latest, than: version) else { return nil }
         return latest

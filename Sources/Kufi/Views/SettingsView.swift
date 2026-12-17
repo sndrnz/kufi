@@ -304,8 +304,10 @@ struct AboutSettingsPane: View {
             }
 
             SettingsSection("Updates") {
-                SettingsRow("Check for updates", subtitle: "Asks GitHub once a day for a newer version") {
-                    Toggle("Check for updates", isOn: $settings.checkForUpdates)
+                CheckForUpdatesRow()
+                SettingsDivider()
+                SettingsRow("Check automatically", subtitle: "Asks GitHub once a day for a newer version") {
+                    Toggle("Check automatically", isOn: $settings.checkForUpdates)
                         .toggleStyle(.switch)
                         .controlSize(.small)
                         .labelsHidden()
@@ -313,6 +315,46 @@ struct AboutSettingsPane: View {
                 }
             }
         }
+    }
+}
+
+/// Check for a newer version right now, and what the last check found.
+private struct CheckForUpdatesRow: View {
+    @Environment(CoffeeModel.self) private var model
+
+    var body: some View {
+        let updates = model.updates
+        let isChecking = updates.manualCheck == .checking
+
+        SettingsRow("Check for updates", subtitle: subtitle) {
+            HStack(spacing: 8) {
+                if isChecking {
+                    ProgressView().controlSize(.small)
+                }
+                Button("Check Now") { updates.checkNow() }
+                    .disabled(isChecking || !updates.canCheck)
+                if model.availableUpdate != nil {
+                    Button("Show Update") { model.settingsTab = .whatsNew }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.coffee)
+                        .help("See what's new and how to update")
+                }
+            }
+        } below: {
+            if updates.manualCheck == .failed {
+                Label("Couldn't check for updates, try again later", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+
+    private var subtitle: String {
+        let updates = model.updates
+        if !updates.canCheck { return "Not available in development builds" }
+        if updates.manualCheck == .checking { return "Checking…" }
+        if let update = model.availableUpdate { return "Kufi \(update.version) is available" }
+        return updates.latest == nil ? "Not checked yet" : "You have the latest version"
     }
 }
 
