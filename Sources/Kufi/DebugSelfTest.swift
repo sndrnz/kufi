@@ -2,9 +2,10 @@
 import AppKit
 import KufiCore
 
-/// End-to-end check of adding, asking and removing buddies with throwaway identities in
-/// one process (popups muted), then exits. It sends a lot of messages, so run it against a
-/// local ntfy server rather than ntfy.sh (whose rate limit would also hit your real Kufi):
+/// End-to-end check of adding, asking and removing buddies and of quiet hours, with
+/// throwaway identities in one process (popups muted), then exits. It sends a lot of
+/// messages, so run it against a local ntfy server rather than ntfy.sh (whose rate limit
+/// would also hit your real Kufi):
 ///
 ///     docker run --rm -d --name kufi-ntfy -p 127.0.0.1:8099:80 \
 ///         -e NTFY_VISITOR_REQUEST_LIMIT_BURST=10000 -e NTFY_VISITOR_SUBSCRIPTION_LIMIT=1000 \
@@ -176,6 +177,61 @@ enum DebugSelfTest {
         check(alice2.history(with: alice2BobID).first?.kind == .theyCalledOff, "Alice's history says Bob called it off")
         check(bob.history(with: bobAliceID).first?.kind == .youCalledOff, "Bob's history says he called it off")
         check(alice2.debugMeetupsShown == 1 && bob.debugMeetupsShown == 1, "no popup for the called-off coffee")
+
+        // Bob's quiet hours start in 2 s by his clock, which is shifted to just before 17:00.
+        let calendar = Calendar.current
+        func setBobsClock(daysAhead: Int, hour: Int, secondsBefore: TimeInterval = 0) {
+            let day = calendar.date(byAdding: .day, value: daysAhead, to: .now)!
+            let time = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
+            let offset = time.timeIntervalSinceNow - secondsBefore
+            bob.now = { .now.addingTimeInterval(offset) }
+        }
+        func wake() {
+            NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        }
+        check(bob.silence == nil && !bob.settings.quietHoursEnabled, "quiet hours are off by default")
+        setBobsClock(daysAhead: 0, hour: 17, secondsBefore: 2)
+        bob.settings.quietHours = QuietHours(availableFrom: 8 * 60, availableTo: 17 * 60, availableDays: Set(1...7))
+        bob.settings.quietHoursEnabled = true
+        check(bob.silence == nil, "Bob is available just before his quiet hours")
+        await waitFor("Bob's quiet hours started on their own") { bob.silence?.reason == .quietHours }
+        alice2.askForCoffee(alice2BobID)
+        await waitFor("Alice got an answer during Bob's quiet hours") { alice2.pending.isEmpty }
+        check(alice2.history(with: alice2BobID).first?.kind == .theyAnswered(.snoozed), "the answer was do not disturb")
+        check(!bob.debugHasIncomingRequest && bob.history(with: bobAliceID).first?.kind == .youAnswered(.snoozed),
+              "Bob got no popup, but sees it in his history")
+
+        // Resume lets requests through until the next quiet period, also after a relaunch.
+        bob.resume()
+        check(bob.silence == nil && bob.isQuietPeriodSkipped, "Bob resumed during quiet hours")
+        let reopened = AppSettings(defaults: UserDefaults(suiteName: "kufi-selftest-bob")!)
+        check(reopened.snoozeSchedule == bob.settings.snoozeSchedule && reopened.quietHoursEnabled,
+              "quiet hours and Resume are stored")
+        alice2.askForCoffee(alice2BobID)
+        await waitFor("Bob got a request after Resume") { bob.debugHasIncomingRequest }
+        bob.debugAnswerIncoming(with: .cantRightNow)
+        await waitFor("Alice got Bob's answer after Resume") { alice2.pending.isEmpty }
+        bob.returnToQuietHours()
+        check(bob.silence?.reason == .quietHours, "Bob went back to quiet hours")
+        bob.resume()
+
+        // Asleep over a start or an end of quiet hours: up to date right after waking.
+        setBobsClock(daysAhead: 1, hour: 18)
+        wake()
+        check(bob.silence?.reason == .quietHours && !bob.isQuietPeriodSkipped, "quiet again the next evening, after waking up")
+        setBobsClock(daysAhead: 2, hour: 9)
+        wake()
+        check(bob.silence == nil, "available again in the morning, after waking up")
+
+        // Snoozing by hand works alongside and ends on its own.
+        bob.snooze(for: 2)
+        check(bob.silence?.reason == .snooze, "Bob snoozed by hand")
+        await waitFor("Bob's snooze ended on its own") { bob.silence == nil }
+        bob.settings.quietHoursEnabled = false
+        bob.now = { .now }
+        await waitFor("both reconnected after waking up") {
+            alice2.client.state == .connected && bob.client.state == .connected
+        }
 
         // Bob adds Carol while Carol's Kufi isn't running; she gets him when it starts.
         let carol = makeModel("Carol")

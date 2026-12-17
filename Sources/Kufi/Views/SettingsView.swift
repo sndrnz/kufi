@@ -62,6 +62,8 @@ struct GeneralSettingsPane: View {
                 }
             }
 
+            QuietHoursSection()
+
             SettingsSection("Startup") {
                 SettingsRow("Launch at login", subtitle: "So you never miss a coffee") {
                     SettingsSwitch("Launch at login", isOn: $launchAtLogin)

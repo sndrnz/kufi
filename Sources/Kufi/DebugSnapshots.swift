@@ -72,12 +72,33 @@ enum DebugSnapshots {
         customized.settings.countdownSymbol = .stopwatch
         customized.settings.countdownFormat = .seconds
         customized.settings.popupPosition = .topRight
+        customized.settings.popupScreen = .main
         customized.settings.shakeStyle = .off
         customized.settings.requestSound = .none
         let customizedCounting = model("customized-counting", buddies: [alex])
         customizedCounting.settings.countdownSymbol = .stopwatch
         customizedCounting.settings.countdownFormat = .seconds
         customizedCounting.debugSetState(pending: [], meetups: Array(counting.meetups.values), history: [])
+
+        // Quiet until the day after tomorrow, whenever this runs.
+        let calendar = Calendar.current
+        let minutesNow = calendar.component(.hour, from: .now) * 60 + calendar.component(.minute, from: .now)
+        let nextAvailable = calendar.component(.weekday, from: calendar.date(byAdding: .day, value: 2, to: .now)!)
+        let quiet = model("quiet", buddies: [alex])
+        quiet.settings.quietHours.availableDays = [nextAvailable]
+        quiet.settings.quietHoursEnabled = true
+        // Snoozed for longer than the hour until quiet hours start.
+        let quietSoon = model("quiet-soon", buddies: [alex])
+        quietSoon.settings.quietHours = QuietHours(availableFrom: (minutesNow + 23 * 60) % (24 * 60),
+                                                   availableTo: (minutesNow + 60) % (24 * 60),
+                                                   availableDays: Set(1...7))
+        quietSoon.settings.quietHoursEnabled = true
+        quietSoon.snooze(for: 2 * 3600)
+        // The settings with quiet hours, as they come and for a night shift.
+        let workday = model("workday", buddies: [alex])
+        workday.settings.quietHoursEnabled = true
+        customized.settings.quietHours = QuietHours(availableFrom: 22 * 60, availableTo: 6 * 60, availableDays: [1, 6, 7])
+        customized.settings.quietHoursEnabled = true
 
         let answer = CoffeeAnswer.onMyWay
         let views: [(String, AnyView)] = [
@@ -108,6 +129,8 @@ enum DebugSnapshots {
             ("panel-empty", AnyView(panel(empty))),
             ("panel-single", AnyView(panel(single))),
             ("panel-busy", AnyView(panel(busy))),
+            ("panel-quiet-hours", AnyView(panel(quiet))),
+            ("panel-snoozed-then-quiet", AnyView(panel(quietSoon))),
             ("panel-updated", AnyView(panel(updated))),
             ("panel-outdated", AnyView(panel(outdated))),
             ("panel-update-failed", AnyView(panel(failed))),
@@ -135,6 +158,9 @@ enum DebugSnapshots {
         // Settings tabs (the window's toolbar can't be rendered offscreen, only the content).
         let panes: [(String, AnyView)] = [
             ("general", AnyView(GeneralSettingsPane().environment(single))),
+            ("general-quiet-hours", AnyView(GeneralSettingsPane().environment(workday))),
+            ("general-customized", AnyView(GeneralSettingsPane().environment(customized)
+                .accentTheme(from: customized.settings))),
             ("appearance", AnyView(AppearanceSettingsPane().environment(single))),
             ("appearance-customized", AnyView(AppearanceSettingsPane().environment(customized)
                 .accentTheme(from: customized.settings))),

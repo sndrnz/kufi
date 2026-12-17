@@ -52,6 +52,13 @@ final class CoffeeModel {
     var countdownText: String? { countdownSeconds.map(settings.countdownFormat.text) }
     /// What "In 5 min" means; shorter in the self-test.
     @ObservationIgnored var meetupDelay = Meetup.delay
+    /// Set while requests are declined, because of a snooze or quiet hours. Updated when
+    /// either starts or ends.
+    private(set) var silence: SnoozeSchedule.Silence?
+    /// It would be quiet now, but you resumed.
+    private(set) var isQuietPeriodSkipped = false
+    /// The time for snoozing and quiet hours; shifted in the self-test.
+    @ObservationIgnored var now: () -> Date = { .now }
     /// Requests that expired on this Mac without an answer; shown as a badge in the menu bar.
     private(set) var unseenMissed = 0
     /// The selected settings tab, so other places can open the settings on a specific tab.
@@ -91,6 +98,7 @@ final class CoffeeModel {
     @ObservationIgnored private var pendingTimeouts: [Buddy.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var meetupTimers: [Buddy.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var countdownTicker: Task<Void, Never>?
+    @ObservationIgnored private var silenceTimer: Task<Void, Never>?
     /// How many "time for coffee" popups were shown (for the self-test).
     @ObservationIgnored private var meetupsShown = 0
     @ObservationIgnored private var nameChangeHello: Task<Void, Never>?
@@ -118,6 +126,8 @@ final class CoffeeModel {
             updates.setEnabled(settings.checkForUpdates)
         }
         settings.onCountdownFormatChange = { [weak self] in self?.updateCountdown() }
+        settings.onSnoozeChange = { [weak self] in self?.updateSilence() }
+        updateSilence()
 
         // Network connections don't survive sleep; reconnect right away on wake.
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -126,7 +136,18 @@ final class CoffeeModel {
             MainActor.assumeIsolated {
                 self?.connect()
                 self?.checkMeetups()
+                self?.updateSilence()
                 self?.updates.checkIfDue()
+            }
+        }
+        // Quiet hours follow the clock on the wall.
+        for name in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    // Foundation caches the time zone.
+                    NSTimeZone.resetSystemTimeZone()
+                    self?.updateSilence()
+                }
             }
         }
     }
@@ -523,7 +544,9 @@ final class CoffeeModel {
             else { return }
 
             let request = IncomingRequest(message: message, channel: channel, sentAt: event.date)
-            if settings.isSnoozed {
+            // The timer may be a moment late.
+            updateSilence()
+            if silence != nil {
                 reply(to: request, with: .snoozed)
                 log(.youAnswered(.snoozed), buddy)
             } else if incoming == nil {
@@ -660,16 +683,43 @@ final class CoffeeModel {
     }
 
     func snooze(for duration: TimeInterval) {
-        settings.snoozedUntil = Date.now.addingTimeInterval(duration)
+        settings.snoozedUntil = now().addingTimeInterval(duration)
     }
 
     func snoozeForRestOfDay() {
         let calendar = Calendar.current
-        settings.snoozedUntil = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: .now))
+        settings.snoozedUntil = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now()))
     }
 
+    /// Ends the snooze. During quiet hours, requests come through until the next quiet
+    /// period starts.
     func resume() {
-        settings.snoozedUntil = nil
+        var schedule = settings.snoozeSchedule
+        schedule.resume(at: now(), calendar: .current)
+        settings.snoozedUntil = schedule.snoozedUntil
+        settings.resumedUntil = schedule.resumedUntil
+    }
+
+    /// Takes back "Resume" during quiet hours.
+    func returnToQuietHours() {
+        settings.resumedUntil = nil
+    }
+
+    /// Finds out whether it's quiet, now and again whenever that may change.
+    private func updateSilence() {
+        silenceTimer?.cancel()
+        silenceTimer = nil
+        let schedule = settings.snoozeSchedule
+        let calendar = Calendar.current
+        let now = now()
+        silence = schedule.silence(at: now, calendar: calendar)
+        isQuietPeriodSkipped = schedule.isQuietPeriodSkipped(at: now, calendar: calendar)
+        guard let next = schedule.nextChange(after: now, calendar: calendar) else { return }
+        silenceTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(next.timeIntervalSince(now)))
+            guard !Task.isCancelled else { return }
+            self?.updateSilence()
+        }
     }
 
     func markMissedSeen() {

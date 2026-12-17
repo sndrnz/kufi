@@ -12,7 +12,8 @@ A tiny macOS menu bar app for asking your colleagues to grab a coffee. Messages 
 - **In 5 min** starts a countdown on both Macs (time left next to the menu bar icon, details in the panel). When it ends, you both get a "time for coffee" popup. Either of you can **Call Off** the coffee before then.
 - If nobody answers, the popup nags (sound + shake) every minute and gives up after 10 minutes. You get a "didn't see it" note, they get a missed-coffee counter in the menu bar.
 - **Snooze** (30 min / 1 h / 2 h / rest of today) for meetings and screen sharing. Requests are answered automatically with "do not disturb".
-- **Make it yours** under **Settings → Appearance**: accent color, menu bar icon, countdown style, and where popups appear, how they shake and what they sound like.
+- **Quiet hours** snooze on a schedule, e.g. outside 8:00–17:00 and on weekends. They're off until you turn them on under **Settings → General**. The panel shows until when it's quiet; **Resume** lets requests through until the next quiet hours start.
+- **Make it yours** under **Settings → Appearance**: accent color, menu bar icon, countdown style, and where popups appear (also on which screen), how they shake and what they sound like.
 
 Built with SwiftUI (`MenuBarExtra`, `Settings`, `@Observable`) and the macOS 26 design, including Liquid Glass popups.
 
@@ -80,7 +81,7 @@ Besides ntfy, Kufi only talks to GitHub, to tell you about updates: when it star
 
 ```bash
 swift build          # debug build
-swift test           # unit tests (message format, ntfy parsing, links, keys, buddies)
+swift test           # unit tests (message format, ntfy parsing, links, keys, buddies, quiet hours)
 open Package.swift   # work in Xcode, with SwiftUI previews for the popups
 
 # "Kufi Dev.app" (bundle id dev.sndrnz.Kufi.dev, URL kufi-dev://coffee) with its own settings,
@@ -93,8 +94,8 @@ open Package.swift   # work in Xcode, with SwiftUI previews for the popups
 KUFI_SNAPSHOT_DIR=/tmp/kufi-shots swift run Kufi
 
 # End-to-end: throwaway Kufis add, ask, remove and re-add each other, relaunch, add someone
-# offline and upgrade from the old shared channel. Uses a local ntfy server, since the
-# public one rate-limits (which would also hit your real Kufi on the same IP).
+# offline, go through quiet hours and upgrade from the old shared channel. Uses a local ntfy
+# server, since the public one rate-limits (which would also hit your real Kufi on the same IP).
 docker run --rm -d --name kufi-ntfy -p 127.0.0.1:8099:80 \
     -e NTFY_VISITOR_REQUEST_LIMIT_BURST=10000 -e NTFY_VISITOR_SUBSCRIPTION_LIMIT=1000 \
     binwiederhier/ntfy serve
@@ -104,10 +105,11 @@ docker stop kufi-ntfy
 
 - `Sources/KufiCore`: message format, ntfy event parsing, channels, keys and links, buddies, subscriptions (no UI)
 - `Sources/Kufi/KufiApp.swift`: SwiftUI app: menu bar extra and settings window
-- `Sources/Kufi/CoffeeModel.swift`: the app logic (buddies, asking, answering, timeouts, "In 5 min" countdowns, snooze)
+- `Sources/Kufi/CoffeeModel.swift`: the app logic (buddies, asking, answering, timeouts, "In 5 min" countdowns, snooze and quiet hours)
 - `Sources/Kufi/UpdateChecker.swift`: asks GitHub for the latest release; parsing and when to check are in `KufiCore/UpdateCheck.swift`
 - `Sources/Kufi/HomebrewUpdater.swift`: the **Update** button, running `brew` (see `KufiCore/Homebrew.swift`)
-- `Sources/Kufi/Customization.swift`: the choices under **Settings → Appearance** (accent colors, icons, popup position, shake, sounds); the countdown formats are in `KufiCore/CountdownFormat.swift`
+- `Sources/Kufi/Customization.swift`: the choices under **Settings → Appearance** (accent colors, icons, popup position, shake, sounds); the countdown formats are in `KufiCore/CountdownFormat.swift`, the choice of screen in `KufiCore/PopupScreen.swift`
+- `Sources/KufiCore/QuietHours.swift`: the quiet hours schedule and how it works together with snoozing by hand
 - `Sources/Kufi/Views`: SwiftUI views (menu bar panel, popups, settings, theme)
 - `Sources/Kufi/FloatingPanel.swift`: the one AppKit piece; SwiftUI can't create a window that floats over full-screen apps without stealing focus
 - `scripts/build-app.sh`: universal (Apple silicon + Intel) `.app` bundle, ad-hoc signed; `Kufi Dev.app` by default, `Kufi.app` and its zip with `--release`
