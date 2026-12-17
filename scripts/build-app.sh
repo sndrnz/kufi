@@ -39,15 +39,17 @@ else
     ICON=KufiDev
 fi
 APP="build/$NAME.app"
-ARCHS=(--arch arm64 --arch x86_64)
+SWIFT_FLAGS=(-c release --arch arm64 --arch x86_64)
+# Turns on what only Kufi Dev has, such as the dummy buddies.
+$RELEASE || SWIFT_FLAGS+=(-Xswiftc -DKUFI_DEV)
 
 VERSION="${VERSION:-$(git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || echo 0.0.0-dev)}"
 VERSION="${VERSION#v}"
 BUILD_NUMBER=$(git rev-list --count HEAD 2>/dev/null || echo 1)
 
 echo "==> Compiling"
-swift build -c release "${ARCHS[@]}"
-BIN_DIR=$(swift build -c release "${ARCHS[@]}" --show-bin-path)
+swift build "${SWIFT_FLAGS[@]}"
+BIN_DIR=$(swift build "${SWIFT_FLAGS[@]}" --show-bin-path)
 
 echo "==> Assembling $APP"
 rm -rf "$APP"

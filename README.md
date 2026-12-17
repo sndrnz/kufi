@@ -98,6 +98,9 @@ open Package.swift   # work in Xcode, with SwiftUI previews for the popups
 # Add --release for the real Kufi.app and Kufi.zip (see "Build from source").
 ./scripts/build-app.sh --install
 
+# To try things out without bothering anyone, add the dummy buddies in Kufi Dev under
+# Settings → Coffee Buddies → Testing. They answer by themselves, and nothing goes online.
+
 # Render the popups, the menu bar panel and the settings window to PNGs (light + dark).
 # Glass/materials can't be rendered offscreen, so cards are drawn solid.
 KUFI_SNAPSHOT_DIR=/tmp/kufi-shots swift run Kufi

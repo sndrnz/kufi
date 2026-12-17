@@ -169,6 +169,18 @@ struct BuddiesSettingsPane: View {
                 }
             }
 
+            #if DEBUG || KUFI_DEV
+            SettingsSection("Testing", footer: "Only in Kufi Dev. Their names say what they do when you ask them.") {
+                SettingsRow("Dummy buddies", subtitle: "They answer by themselves; nothing goes online") {
+                    if model.hasDummyBuddies {
+                        Button("Remove") { model.removeDummyBuddies() }
+                    } else {
+                        Button("Add") { model.addDummyBuddies() }
+                    }
+                }
+            }
+            #endif
+
             SettingsSection("Your coffee buddies") {
                 if buddies.isEmpty {
                     SettingsRow("No coffee buddies yet", subtitle: "Paste someone's link above, or send them yours") {

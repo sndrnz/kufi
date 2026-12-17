@@ -101,6 +101,9 @@ enum DebugSnapshots {
         customized.settings.quietHours = QuietHours(availableFrom: 22 * 60, availableTo: 6 * 60, availableDays: [1, 6, 7])
         customized.settings.quietHoursEnabled = true
 
+        // More buddies than fit in the chooser, or have a number key.
+        let dummies = model("dummies", buddies: DummyBuddies.all)
+
         let answer = CoffeeAnswer.onMyWay
         let views: [(String, AnyView)] = [
             ("request", AnyView(RequestPopup(senderName: "Alex", sentAt: .now.addingTimeInterval(-150),
@@ -169,6 +172,8 @@ enum DebugSnapshots {
             ("appearance-customized", AnyView(AppearanceSettingsPane().environment(customized)
                 .accentTheme(from: customized.settings))),
             ("buddies-empty", AnyView(BuddiesSettingsPane().environment(empty))),
+            ("chooser-scrolling", AnyView(chooser(dummies).environment(\.opaqueCards, true))),
+            ("buddies-dummies", AnyView(BuddiesSettingsPane().environment(dummies))),
             ("buddies", AnyView(BuddiesSettingsPane().environment(busy))),
             ("history", AnyView(BuddyHistoryView(buddy: alex).environment(busy))),
             ("history-empty", AnyView(BuddyHistoryView(buddy: maya).environment(busy))),

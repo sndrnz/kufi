@@ -2,6 +2,7 @@
 import AppKit
 import Carbon.HIToolbox
 import KufiCore
+import SwiftUI
 
 /// End-to-end check of adding, asking and removing buddies, quiet hours and the chooser, with
 /// throwaway identities in one process (popups muted), then exits. It sends a lot of
@@ -322,6 +323,47 @@ enum DebugSelfTest {
             check(erin.history(with: newDave.id).contains { $0.kind == .youAnswered(.onMyWay) },
                   "Erin's history moved over from the old entry")
         }
+
+        // Dummy buddies answer without a server.
+        dave.addDummyBuddies()
+        dave.addDummyBuddies()
+        let dummies = dave.buddies.filter { DummyBuddies.owns($0.channel) }
+        check(dummies.count == 10 && dave.buddies.count == 11, "Dave has ten dummy buddies next to Erin")
+        for dummy in dummies { dave.askForCoffee(dummy.id) }
+        func kinds(_ index: Int) -> [CoffeeEvent.Kind] { dave.history(with: dummies[index].id).map(\.kind) }
+        await waitFor("one asked Dave back") { dave.debugHasIncomingRequest }
+        await waitFor("one called it off") { kinds(6) == [.theyCalledOff, .theyAnswered(.fiveMinutes), .youAsked] }
+        check(kinds(0) == [.theyAnswered(.onMyWay), .youAsked], "one is on the way")
+        check(Set(dave.pending.keys) == [dummies[4].id], "only the one who never answers is still pending")
+        check(kinds(7).isEmpty, "the unreachable one wasn't asked")
+        check(dave.meetups.keys.contains(dummies[1].id), "one comes in 5 min")
+        // The chooser's list with more buddies than fit, in an offscreen window.
+        erin.addDummyBuddies()
+        let longChooser = AskChooser(model: erin) {}
+        let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 500, height: 600),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: AskChooserView(chooser: longChooser).environment(erin))
+        window.orderFrontRegardless()
+        func scrollOffset() -> CGFloat? {
+            func find(_ view: NSView?) -> NSScrollView? {
+                (view as? NSScrollView) ?? view?.subviews.lazy.compactMap(find).first
+            }
+            return find(window.contentView)?.contentView.bounds.minY
+        }
+        try? await Task.sleep(for: .milliseconds(500))
+        check(scrollOffset() == 0, "the chooser's list starts at the top")
+        longChooser.handle(key(126, "\u{F700}", modifiers: [.function, .numericPad]))
+        check(longChooser.selection == erin.buddies.last?.id, "the up arrow goes around to the last buddy")
+        await waitFor("the list scrolls down to the last buddy", timeout: 3) { scrollOffset() ?? 0 > 100 }
+        longChooser.handle(key(125, "\u{F701}", modifiers: [.function, .numericPad]))
+        await waitFor("and back up to the first one", timeout: 3) { scrollOffset() == 0 }
+        window.close()
+
+        dave.removeDummyBuddies()
+        check(dave.buddies.map(\.displayName) == ["Erin"] && !dave.debugHasIncomingRequest && dave.pending.isEmpty,
+              "removing the dummies leaves only Erin")
+        check(dave.client.state == .connected, "Dave stayed connected")
 
         // Clean up the throwaway settings.
         for model in [alice, alice2, bob, carol, dave, erin] { model.client.stop() }
