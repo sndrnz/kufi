@@ -82,8 +82,8 @@ swift build          # debug build
 swift test           # unit tests (message format, ntfy parsing, links, keys, buddies)
 open Package.swift   # work in Xcode, with SwiftUI previews for the popups
 
-# "Kufi Dev.app" (bundle id dev.sndrnz.Kufi.dev, URL kufi-dev://coffee) with its own settings
-# and channel, to run next to the installed Kufi. --install copies it to /Applications.
+# "Kufi Dev.app" (bundle id dev.sndrnz.Kufi.dev, URL kufi-dev://coffee) with its own settings,
+# channel and blueprint icon, to run next to the installed Kufi. --install copies it to /Applications.
 # Add --release for the real Kufi.app and Kufi.zip (see "Build from source").
 ./scripts/build-app.sh --install
 
@@ -115,7 +115,7 @@ docker stop kufi-ntfy
   packaging/render-cask.sh 0.0.0 "$(printf '0%.0s' {1..64})" > build/kufi.rb && packaging/check-cask.sh build/kufi.rb
   ```
 - `CHANGELOG.md`: what's new in each version, for the people using Kufi. Bundled into the app for **Settings → What's New**, and used for the GitHub release notes
-- `assets/Kufi.icon`: app icon (Icon Composer); `Kufi.icns`/`Kufi.png` are prebuilt exports
+- `assets/Kufi.icon`, `assets/KufiDev.icon`: app icons of Kufi and Kufi Dev (Icon Composer); `Kufi.icns`, `KufiDev.icns` and `Kufi.png` are prebuilt exports
 
 ### Releasing
 
