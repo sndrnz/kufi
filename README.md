@@ -44,7 +44,7 @@ This replaces a Kufi installed with Homebrew, so use one or the other. Without `
 
 ## Coffee buddies
 
-On first launch Kufi opens its settings on the **Coffee Buddies** tab.
+On first launch Kufi opens its settings on the **Coffee Buddies** tab. Later, open them from the menu bar panel, or by opening Kufi again while it's running (Finder, Spotlight, Raycast…).
 
 1. Everyone has their own **Kufi link**. Click **Copy** and send yours to a colleague (via Mattermost, ironically), or ask for theirs.
 2. Paste their link under **Add a coffee buddy** and click **Add**. That's it: they're on your list right away, and their Kufi adds you too ("Sandro added you"). If their Mac is offline, it happens as soon as it's back.
