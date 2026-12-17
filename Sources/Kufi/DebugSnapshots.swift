@@ -68,6 +68,8 @@ enum DebugSnapshots {
         let customized = model("customized", buddies: [alex, sam, maya])
         customized.populateForSnapshots(waitingFor: sam.id, meetupWith: maya.id, historyWith: alex)
         customized.settings.accentTheme = .blueberry
+        customized.settings.updateBuddy(alex.id) { $0.theme = .raspberry }
+        customized.settings.updateBuddy(sam.id) { $0.theme = .matcha }
         customized.settings.menuBarSymbol = .mug
         customized.settings.countdownSymbol = .stopwatch
         customized.settings.countdownFormat = .seconds
@@ -75,6 +77,10 @@ enum DebugSnapshots {
         customized.settings.popupScreen = .main
         customized.settings.shakeStyle = .off
         customized.settings.requestSound = .none
+        let accentPopups = model("accent-popups", buddies: [alex])
+        accentPopups.settings.accentTheme = .blueberry
+        accentPopups.settings.updateBuddy(alex.id) { $0.theme = .raspberry }
+        accentPopups.settings.buddyColorPopups = false
         let customizedCounting = model("customized-counting", buddies: [alex])
         customizedCounting.settings.countdownSymbol = .stopwatch
         customizedCounting.settings.countdownFormat = .seconds
@@ -125,6 +131,14 @@ enum DebugSnapshots {
                         .environment(\.accentTheme, theme)
                 }
             })),
+            // In Alex's color, and in the accent color with the setting turned off.
+            ("request-buddy-color", AnyView(VStack {
+                ForEach([true, false], id: \.self) { inBuddyColor in
+                    RequestPopup(senderName: "Alex", sentAt: .now.addingTimeInterval(-150),
+                                 expiresAt: .now.addingTimeInterval(450)) { _ in }
+                        .popupTheme(for: alex.id, from: (inBuddyColor ? customized : accentPopups).settings)
+                }
+            })),
             ("panel-customized", AnyView(panel(customized))),
             ("panel-empty", AnyView(panel(empty))),
             ("panel-single", AnyView(panel(single))),
@@ -166,6 +180,10 @@ enum DebugSnapshots {
                 .accentTheme(from: customized.settings))),
             ("buddies-empty", AnyView(BuddiesSettingsPane().environment(empty))),
             ("buddies", AnyView(BuddiesSettingsPane().environment(busy))),
+            ("buddies-customized", AnyView(BuddiesSettingsPane().environment(customized)
+                .accentTheme(from: customized.settings))),
+            ("buddy-options", AnyView(BuddyOptionsView(theme: .constant(.raspberry)))),
+            ("buddy-options-default", AnyView(BuddyOptionsView(theme: .constant(nil)))),
             ("history", AnyView(BuddyHistoryView(buddy: alex).environment(busy))),
             ("history-empty", AnyView(BuddyHistoryView(buddy: maya).environment(busy))),
             // A development build, so "Unreleased" shows too.

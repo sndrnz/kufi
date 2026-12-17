@@ -10,9 +10,13 @@ struct AppearanceSettingsPane: View {
         @Bindable var settings = model.settings
 
         SettingsPane {
-            SettingsSection("Color") {
+            SettingsSection("Color", footer: "Choose a color for each buddy under Coffee Buddies.") {
                 SettingsRow("Accent color") {
                     AccentPicker(selection: $settings.accentTheme)
+                }
+                SettingsDivider()
+                SettingsRow("Popups in buddy colors", subtitle: "Otherwise they use the accent color") {
+                    SettingsSwitch("Popups in buddy colors", isOn: $settings.buddyColorPopups)
                 }
             }
 
@@ -144,23 +148,66 @@ private struct AccentPicker: View {
     var body: some View {
         HStack(spacing: 8) {
             ForEach(AccentTheme.allCases, id: \.self) { theme in
-                Button { selection = theme } label: {
-                    Circle()
-                        .fill(.accentGradient)
-                        .environment(\.accentTheme, theme)
-                        .frame(width: 20, height: 20)
-                        .padding(3)
-                        .overlay {
-                            Circle().strokeBorder(theme.base, lineWidth: 2)
-                                .opacity(theme == selection ? 1 : 0)
-                        }
-                        .contentShape(.circle)
+                ColorSwatch(theme: theme, name: theme.name, isSelected: theme == selection) {
+                    selection = theme
                 }
-                .buttonStyle(.plain)
-                .help(theme.name)
-                .accessibilityLabel(theme.name)
-                .accessibilityAddTraits(theme == selection ? .isSelected : [])
             }
         }
+    }
+}
+
+/// The same colors for one buddy, after a first circle for "whatever the accent color is".
+struct BuddyColorPicker: View {
+    @Binding var selection: AccentTheme?
+    @Environment(\.accentTheme) private var accentTheme
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ColorSwatch(theme: accentTheme, name: "Accent color", symbol: "paintpalette.fill",
+                        isSelected: selection == nil) {
+                selection = nil
+            }
+            Divider().frame(height: 18)
+            ForEach(AccentTheme.allCases, id: \.self) { theme in
+                ColorSwatch(theme: theme, name: theme.name, isSelected: theme == selection) {
+                    selection = theme
+                }
+            }
+        }
+    }
+}
+
+/// A color circle to click, with a ring around it while it's selected.
+private struct ColorSwatch: View {
+    let theme: AccentTheme
+    let name: String
+    var symbol: String?
+    let isSelected: Bool
+    let onSelect: () -> Void
+
+    var body: some View {
+        Button(action: onSelect) {
+            Circle()
+                .fill(.accentGradient)
+                .environment(\.accentTheme, theme)
+                .frame(width: 20, height: 20)
+                .overlay {
+                    if let symbol {
+                        Image(systemName: symbol)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .padding(3)
+                .overlay {
+                    Circle().strokeBorder(theme.base, lineWidth: 2)
+                        .opacity(isSelected ? 1 : 0)
+                }
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .help(name)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

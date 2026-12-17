@@ -16,14 +16,14 @@ final class PopupPresenter {
     }
 
     func showRequest(
-        senderName: String, sentAt: Date, expiresAt: Date,
+        from buddyID: Buddy.ID?, senderName: String, sentAt: Date, expiresAt: Date,
         onAnswer: @escaping (CoffeeAnswer) -> Void
     ) {
         closeRequest()
         guard !isMuted else { return }
         let panel = FloatingPanel(placement: .card(settings.popupPosition), on: settings.popupScreen) {
             RequestPopup(senderName: senderName, sentAt: sentAt, expiresAt: expiresAt, onAnswer: onAnswer)
-                .accentTheme(from: settings)
+                .popupTheme(for: buddyID, from: settings)
         }
         requestPanel = panel
         panel.present()
@@ -46,12 +46,13 @@ final class PopupPresenter {
     }
 
     /// A card in the same place as requests, e.g. your buddy's answer. Click to dismiss.
-    func showMessage(badge: Badge, title: String, subtitle: String?, sound: PopupSound = .none, duration: TimeInterval = 8) {
+    func showMessage(about buddyID: Buddy.ID?, badge: Badge, title: String, subtitle: String?,
+                     sound: PopupSound = .none, duration: TimeInterval = 8) {
         guard !isMuted else { return }
         var panelRef: FloatingPanel?
         let panel = FloatingPanel(placement: .card(settings.popupPosition), on: settings.popupScreen) {
             MessagePopup(badge: badge, title: title, subtitle: subtitle)
-                .accentTheme(from: settings)
+                .popupTheme(for: buddyID, from: settings)
                 .onTapGesture { [weak self] in
                     if let panelRef { self?.dismiss(panelRef) }
                 }
@@ -62,12 +63,13 @@ final class PopupPresenter {
     }
 
     /// A small notice in the lower third of the screen.
-    func showToast(badge: Badge, title: String, subtitle: String? = nil, duration: TimeInterval = 3.5) {
+    func showToast(about buddyID: Buddy.ID? = nil, badge: Badge, title: String, subtitle: String? = nil,
+                   duration: TimeInterval = 3.5) {
         guard !isMuted else { return }
         var panelRef: FloatingPanel?
         let panel = FloatingPanel(placement: .lowerThird, on: settings.popupScreen) {
             ToastView(badge: badge, title: title, subtitle: subtitle)
-                .accentTheme(from: settings)
+                .popupTheme(for: buddyID, from: settings)
                 .onTapGesture { [weak self] in
                     if let panelRef { self?.dismiss(panelRef) }
                 }

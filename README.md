@@ -13,7 +13,7 @@ A tiny macOS menu bar app for asking your colleagues to grab a coffee. Messages 
 - If nobody answers, the popup nags (sound + shake) every minute and gives up after 10 minutes. You get a "didn't see it" note, they get a missed-coffee counter in the menu bar.
 - **Snooze** (30 min / 1 h / 2 h / rest of today) for meetings and screen sharing. Requests are answered automatically with "do not disturb".
 - **Quiet hours** snooze on a schedule, e.g. outside 8:00–17:00 and on weekends. They're off until you turn them on under **Settings → General**. The panel shows until when it's quiet; **Resume** lets requests through until the next quiet hours start.
-- **Make it yours** under **Settings → Appearance**: accent color, menu bar icon, countdown style, and where popups appear (also on which screen), how they shake and what they sound like.
+- **Make it yours** under **Settings → Appearance**: accent color, popups in your buddies' colors, menu bar icon, countdown style, and where popups appear (also on which screen), how they shake and what they sound like.
 
 Built with SwiftUI (`MenuBarExtra`, `Settings`, `@Observable`) and the macOS 26 design, including Liquid Glass popups.
 
@@ -50,7 +50,7 @@ On first launch Kufi opens its settings on the **Coffee Buddies** tab. Later, op
 2. Paste their link under **Add a coffee buddy** and click **Add**. That's it: they're on your list right away, and their Kufi adds you too ("Sandro added you"). If their Mac is offline, it happens as soon as it's back.
 3. Turn on **Launch at login** under **General**, and click **Show** next to "Test popup" under **Appearance** to see what a request looks like.
 
-The **Coffee Buddies** tab lists everyone, with your last coffee together. **History** shows everything that happened with that person, by day (also from the menu bar panel: right-click a buddy and choose **Show History…**). The history stays across restarts. The panel's **Recent** list shows the latest five events; change how many (or hide it) under **General → Menu bar**. **Remove** takes you off each other's lists; you can add each other again any time.
+The **Coffee Buddies** tab lists everyone, with your last coffee together. Click the palette to give someone their own color: for their avatar, and for popups about them unless you turn off **Popups in buddy colors** under **Appearance**. Only you see it. **History** shows everything that happened with that person, by day (also from the menu bar panel: right-click a buddy and choose **Show History…**). The history stays across restarts. The panel's **Recent** list shows the latest five events; change how many (or hide it) under **General → Menu bar**. **Remove** takes you off each other's lists; you can add each other again any time.
 
 Upgrading from the version with a single shared channel keeps your pairing: the old channel becomes your first coffee buddy. Once you both run the new version and one of you adds the other by link, the old channel is replaced.
 

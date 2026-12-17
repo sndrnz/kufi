@@ -168,9 +168,19 @@ import Testing
     @Test func codableRoundTrip() throws {
         let buddy = Buddy(channel: channel, name: "Alex", peerID: "p1", peerKey: Data([1, 2]),
                           origin: .theyAdded, addedAt: Date(timeIntervalSince1970: 1_700_000_000),
-                          lastCoffeeAt: Date(timeIntervalSince1970: 1_700_000_500))
+                          lastCoffeeAt: Date(timeIntervalSince1970: 1_700_000_500), color: "matcha")
         let decoded = try #require(Buddy.decodeList(Buddy.encodeList([buddy])))
         #expect(decoded == [buddy])
+    }
+
+    @Test func readsBuddiesFromBeforeColors() throws {
+        let json = """
+        [{"id":"6F0D6A5E-0B0B-4F0E-9D43-0C2B1B6B7A11","channel":"https://ntfy.sh/kufi-abcdefghijklmnopqrstuv",
+          "name":"Alex","origin":"youAdded","addedAt":700000000}]
+        """
+        let buddy = try #require(Buddy.decodeList(Data(json.utf8))?.first)
+        #expect(buddy.name == "Alex")
+        #expect(buddy.color == nil)
     }
 
     @Test func storesChannelAsInviteLink() throws {
@@ -199,6 +209,11 @@ import Testing
         let again = buddy.learn(from: renamed)
         #expect(!again)
         #expect(buddy.name == "Robert")
+
+        // What they send doesn't touch the color you picked.
+        buddy.color = "ube"
+        buddy.learn(from: renamed)
+        #expect(buddy.color == "ube")
 
         // An empty name doesn't wipe the one we know.
         let request = KufiMessage(kind: .request, requestID: "r1", senderID: "bob", senderName: "")

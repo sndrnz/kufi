@@ -264,7 +264,7 @@ final class CoffeeModel {
         sendHello(to: buddy)
 
         log(.theyAdded, buddy)
-        popups.showToast(badge: .sent, title: "\(buddy.displayName) added you",
+        popups.showToast(about: buddy.id, badge: .sent, title: "\(buddy.displayName) added you",
                          subtitle: "You can now ask each other for coffee.", duration: 5)
     }
 
@@ -275,6 +275,7 @@ final class CoffeeModel {
               let old = settings.buddies.first(where: { $0.origin == .migrated && $0.peerID == peerID && $0.id != buddy.id })
         else { return }
         buddy.lastCoffeeAt = buddy.lastCoffeeAt ?? old.lastCoffeeAt
+        buddy.color = buddy.color ?? old.color
         settings.reassignHistory(from: old.id, to: buddy.id)
         forget(old)
         settings.removeBuddy(old.id)
@@ -324,14 +325,14 @@ final class CoffeeModel {
         guard let buddy = settings.buddy(buddyID) else { return }
         if let meetup = meetups[buddyID] {
             if confirm {
-                popups.showToast(badge: .waiting, title: "You're already having coffee with \(buddy.displayName)",
+                popups.showToast(about: buddy.id, badge: .waiting, title: "You're already having coffee with \(buddy.displayName)",
                                  subtitle: "At \(meetup.at.formatted(date: .omitted, time: .shortened))")
             }
             return
         }
         guard pending[buddyID] == nil else {
             if confirm {
-                popups.showToast(badge: .waiting, title: "Already waiting for \(buddy.displayName)")
+                popups.showToast(about: buddy.id, badge: .waiting, title: "Already waiting for \(buddy.displayName)")
             }
             return
         }
@@ -353,7 +354,7 @@ final class CoffeeModel {
                 try await client.publish(message, to: buddy.channel)
                 log(.youAsked, buddy, date: request.sentAt)
                 if confirm {
-                    popups.showToast(badge: .sent, title: "Coffee request sent to \(buddy.displayName)",
+                    popups.showToast(about: buddy.id, badge: .sent, title: "Coffee request sent to \(buddy.displayName)",
                                      subtitle: "Waiting for an answer…")
                 }
             } catch {
@@ -409,7 +410,7 @@ final class CoffeeModel {
         clearPending(request.buddyID)
         let name = settings.buddy(request.buddyID)?.displayName ?? Buddy.placeholderName
         log(.noAnswer, buddyID: request.buddyID, name: name)
-        popups.showMessage(badge: .noAnswer, title: "No answer from \(name)",
+        popups.showMessage(about: request.buddyID, badge: .noAnswer, title: "No answer from \(name)",
                            subtitle: "Nobody reacted within 10 minutes. Maybe walk over?")
     }
 
@@ -468,7 +469,7 @@ final class CoffeeModel {
         guard meetup.state(at: .now) != .stale else { return }
         meetupsShown += 1
         let name = settings.buddy(meetup.buddyID)?.displayName ?? Buddy.placeholderName
-        popups.showMessage(badge: .coffee, title: "Time for coffee with \(name)",
+        popups.showMessage(about: meetup.buddyID, badge: .coffee, title: "Time for coffee with \(name)",
                            subtitle: meetup.youAsked ? "\(name) should be on the way." : "\(name) is expecting you.",
                            sound: .hero, duration: 30)
     }
@@ -578,7 +579,7 @@ final class CoffeeModel {
             }
             let title = answer.title(name: buddy.displayName)
             log(.theyAnswered(answer), buddy)
-            popups.showMessage(badge: answer.badge, title: title, subtitle: answer.subtitle,
+            popups.showMessage(about: buddy.id, badge: answer.badge, title: title, subtitle: answer.subtitle,
                                sound: answer.isPositive ? .hero : .pop)
 
         case .cancel:
@@ -611,8 +612,8 @@ final class CoffeeModel {
 
         let requestID = request.message.requestID
         let expiresAt = request.expiresAt
-        popups.showRequest(senderName: senderName(of: request), sentAt: request.sentAt,
-                           expiresAt: expiresAt) { [weak self] answer in
+        popups.showRequest(from: settings.buddy(on: request.channel)?.id, senderName: senderName(of: request),
+                           sentAt: request.sentAt, expiresAt: expiresAt) { [weak self] answer in
             self?.answerIncoming(requestID, with: answer)
         }
 
