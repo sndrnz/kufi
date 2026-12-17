@@ -45,6 +45,8 @@ final class CoffeeModel {
     /// Coffees agreed on with "In 5 min" (in either direction), one per buddy. Both sides
     /// get a popup when it's time.
     private(set) var meetups: [Buddy.ID: Meetup] = [:]
+    /// Whole minutes until the next of these coffees, for the menu bar icon.
+    private(set) var countdownMinutes: Int?
     /// What "In 5 min" means; shorter in the self-test.
     @ObservationIgnored var meetupDelay = Meetup.delay
     /// Requests that expired on this Mac without an answer; shown as a badge in the menu bar.
@@ -85,6 +87,7 @@ final class CoffeeModel {
     @ObservationIgnored private var ownRequests: [String: (buddyID: Buddy.ID, sentAt: Date)] = [:]
     @ObservationIgnored private var pendingTimeouts: [Buddy.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var meetupTimers: [Buddy.ID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var countdownTicker: Task<Void, Never>?
     /// How many "time for coffee" popups were shown (for the self-test).
     @ObservationIgnored private var meetupsShown = 0
     @ObservationIgnored private var nameChangeHello: Task<Void, Never>?
@@ -393,11 +396,29 @@ final class CoffeeModel {
             guard !Task.isCancelled else { return }
             self?.meetupDue(meetup)
         }
+        updateCountdown()
     }
 
     private func clearMeetup(_ buddyID: Buddy.ID) {
-        meetups[buddyID] = nil
+        guard meetups.removeValue(forKey: buddyID) != nil else { return }
         meetupTimers.removeValue(forKey: buddyID)?.cancel()
+        updateCountdown()
+    }
+
+    /// Follows the next coffee, changing `countdownMinutes` once a minute.
+    private func updateCountdown() {
+        countdownTicker?.cancel()
+        let next = meetups.values.min { $0.at < $1.at }
+        countdownMinutes = next?.minutesLeft(at: .now)
+        guard let next else { return }
+        countdownTicker = Task { [weak self] in
+            while let minutes = next.minutesLeft(at: .now) {
+                self?.countdownMinutes = minutes
+                let nextChange = next.at.addingTimeInterval(-Double(minutes - 1) * 60)
+                try? await Task.sleep(for: .seconds(nextChange.timeIntervalSinceNow))
+                guard !Task.isCancelled else { return }
+            }
+        }
     }
 
     /// After waking from sleep: timers may have been due meanwhile.
@@ -405,6 +426,7 @@ final class CoffeeModel {
         for meetup in meetups.values where meetup.state(at: .now) != .upcoming {
             meetupDue(meetup)
         }
+        updateCountdown()
     }
 
     private func meetupDue(_ meetup: Meetup) {
@@ -697,6 +719,7 @@ final class CoffeeModel {
     func debugSetState(pending: [PendingRequest], meetups: [Meetup] = [], history: [CoffeeEvent]) {
         self.pending = Dictionary(uniqueKeysWithValues: pending.map { ($0.buddyID, $0) })
         self.meetups = Dictionary(uniqueKeysWithValues: meetups.map { ($0.buddyID, $0) })
+        updateCountdown()
         settings.debugSetHistory(history)
     }
     #endif

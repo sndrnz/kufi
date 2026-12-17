@@ -9,7 +9,7 @@ A tiny macOS menu bar app for asking your colleagues to grab a coffee. Messages 
 - Click ☕ in the menu bar and click **Ask** next to one of your coffee buddies. The panel shows a live "waiting" state per person with a countdown and your recent coffee activity.
 - On their Mac, a popup appears **in the center of the screen**, above everything (full-screen apps and all Spaces included), with a sound and a little shake. It doesn't steal keyboard focus, so nobody accidentally answers while typing.
 - They answer **Let's go**, **In 5 min** or **Not now**, and the answer pops up on your screen. If several people ask you at once, their popups come one after the other.
-- **In 5 min** starts a countdown on both Macs (shown in the menu bar panel). When it ends, you both get a "time for coffee" popup. Either of you can **Call Off** the coffee before then.
+- **In 5 min** starts a countdown on both Macs (minutes left next to the menu bar icon, details in the panel). When it ends, you both get a "time for coffee" popup. Either of you can **Call Off** the coffee before then.
 - If nobody answers, the popup nags (sound + shake) every minute and gives up after 10 minutes. You get a "didn't see it" note, they get a missed-coffee counter in the menu bar.
 - **Snooze** (30 min / 1 h / 2 h / rest of today) for meetings and screen sharing. Requests are answered automatically with "do not disturb".
 

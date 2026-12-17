@@ -41,4 +41,13 @@ public struct Meetup: Equatable, Sendable {
         if now < at { return .upcoming }
         return now.timeIntervalSince(at) <= grace ? .due : .stale
     }
+
+    /// Whole minutes left, rounded up: 5 right after the answer, 1 during the last minute,
+    /// `nil` once it's time. Never more than the full countdown, even if this Mac's clock
+    /// is a bit behind ntfy's.
+    public func minutesLeft(at now: Date) -> Int? {
+        guard state(at: now) == .upcoming else { return nil }
+        let seconds = min(at.timeIntervalSince(now), at.timeIntervalSince(answeredAt))
+        return Int((seconds / 60).rounded(.up))
+    }
 }

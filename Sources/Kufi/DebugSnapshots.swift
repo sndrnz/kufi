@@ -38,6 +38,10 @@ enum DebugSnapshots {
         let single = model("single", buddies: [alex])
         let busy = model("busy", buddies: [alex, sam, maya])
         busy.populateForSnapshots(waitingFor: sam.id, meetupWith: maya.id, historyWith: alex)
+        let counting = model("counting", buddies: [alex])
+        counting.debugSetState(pending: [], meetups: [
+            Meetup(requestID: "debug", buddyID: alex.id, youAsked: true, answeredAt: .now.addingTimeInterval(-80)),
+        ], history: [])
         // Updated from a version before What's New, so the panel points to the notes.
         let updated = model("updated", buddies: [alex, sam], version: "0.1.1")
         // A newer version is out too: its hint replaces the What's New one.
@@ -62,6 +66,7 @@ enum DebugSnapshots {
                                             subtitle: "Alex should be on the way."))),
             ("toast", AnyView(ToastView(badge: .sent, title: "Coffee request sent",
                                         subtitle: "Waiting for an answer…"))),
+            ("menubar-countdown", AnyView(MenuBarIcon(model: counting))),
             ("panel-empty", AnyView(panel(empty))),
             ("panel-single", AnyView(panel(single))),
             ("panel-busy", AnyView(panel(busy))),

@@ -3,21 +3,28 @@ import KufiCore
 import SwiftUI
 
 /// The icon in the menu bar: a cup (outlined while offline), an hourglass while waiting,
-/// a timer while counting down to a coffee, plus the number of missed coffees.
+/// a timer with the minutes left while counting down to a coffee. Otherwise the number of
+/// missed coffees is next to it; never both, as the two numbers would be hard to tell apart.
 struct MenuBarIcon: View {
     let model: CoffeeModel
 
     var body: some View {
+        let minutes = model.pending.isEmpty ? model.countdownMinutes : nil
         let symbol = if !model.pending.isEmpty {
             "hourglass"
-        } else if !model.meetups.isEmpty {
+        } else if minutes != nil {
             "timer"
         } else if model.client.state == .connected {
             "cup.and.saucer.fill"
         } else {
             "cup.and.saucer"
         }
-        if model.unseenMissed > 0 {
+        if let minutes {
+            HStack(spacing: 2) {
+                Image(systemName: symbol)
+                Text("\(minutes)m")
+            }
+        } else if model.unseenMissed > 0 {
             HStack(spacing: 2) {
                 Image(systemName: symbol)
                 Text("\(model.unseenMissed)")

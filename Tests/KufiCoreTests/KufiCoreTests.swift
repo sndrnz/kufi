@@ -534,4 +534,18 @@ import Testing
         #expect(meetup.state(at: meetup.at.addingTimeInterval(Meetup.grace)) == .due)
         #expect(meetup.state(at: meetup.at.addingTimeInterval(Meetup.grace + 1)) == .stale)
     }
+
+    @Test func minutesLeftRoundUp() {
+        let meetup = meetup()
+        #expect(meetup.minutesLeft(at: answeredAt) == 5)
+        #expect(meetup.minutesLeft(at: answeredAt.addingTimeInterval(59)) == 5)
+        #expect(meetup.minutesLeft(at: answeredAt.addingTimeInterval(60)) == 4)
+        #expect(meetup.minutesLeft(at: meetup.at.addingTimeInterval(-1)) == 1)
+        #expect(meetup.minutesLeft(at: meetup.at) == nil)
+    }
+
+    @Test func minutesLeftNeverExceedTheCountdown() {
+        // This Mac's clock is 10 seconds behind ntfy's.
+        #expect(meetup().minutesLeft(at: answeredAt.addingTimeInterval(-10)) == 5)
+    }
 }
