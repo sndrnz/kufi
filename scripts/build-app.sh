@@ -2,7 +2,8 @@
 # Builds a universal (Apple silicon + Intel), ad-hoc signed app bundle.
 #   ./scripts/build-app.sh [--install]
 #       build/Kufi Dev.app (bundle id dev.sndrnz.Kufi.dev, URL scheme kufi-dev://). It keeps
-#       its own settings and channel, so it runs next to an installed Kufi.
+#       its own settings and channel, so it runs next to an installed Kufi, and its own
+#       (blueprint) icon to tell them apart.
 #   ./scripts/build-app.sh --release [--install]
 #       build/Kufi.app (bundle id dev.sndrnz.Kufi) and build/Kufi.zip, as published by the
 #       release workflow. With --install this replaces /Applications/Kufi.app, including
@@ -29,11 +30,13 @@ if $RELEASE; then
     EXECUTABLE=Kufi
     BUNDLE_ID=dev.sndrnz.Kufi
     URL_SCHEME=kufi
+    ICON=Kufi
 else
     NAME="Kufi Dev"
     EXECUTABLE=KufiDev
     BUNDLE_ID=dev.sndrnz.Kufi.dev
     URL_SCHEME=kufi-dev
+    ICON=KufiDev
 fi
 APP="build/$NAME.app"
 ARCHS=(--arch arm64 --arch x86_64)
@@ -60,6 +63,8 @@ if ! $RELEASE; then
     plutil -replace CFBundleDisplayName -string "$NAME" "$PLIST"
     plutil -replace CFBundleExecutable -string "$EXECUTABLE" "$PLIST"
     plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$PLIST"
+    plutil -replace CFBundleIconFile -string "$ICON" "$PLIST"
+    plutil -replace CFBundleIconName -string "$ICON" "$PLIST"
     plutil -replace CFBundleURLTypes.0.CFBundleURLName -string "$BUNDLE_ID" "$PLIST"
     plutil -replace CFBundleURLTypes.0.CFBundleURLSchemes -json "[\"$URL_SCHEME\"]" "$PLIST"
 fi
@@ -68,7 +73,7 @@ echo "    $BUNDLE_ID, version $VERSION ($BUILD_NUMBER)"
 cp CHANGELOG.md "$APP/Contents/Resources/CHANGELOG.md"
 
 echo "==> Compiling icon and accent color"
-# actool (full Xcode) turns the Icon Composer file into Assets.car + Kufi.icns. Only
+# actool (full Xcode) turns the Icon Composer file into Assets.car + $ICON.icns. Only
 # Assets.car has the dark and tinted variants; the .icns is the static light icon.
 # Assets.car also holds the coffee AccentColor (NSAccentColorName in Info.plist), which
 # macOS uses for selected settings tabs, focus rings and the like.
@@ -79,9 +84,9 @@ ICON_LOG=build/actool.log
 ICON_ENV=()
 [[ -n "${ICON_DEVELOPER_DIR:-}" ]] && ICON_ENV=(DEVELOPER_DIR="$ICON_DEVELOPER_DIR")
 if env ${ICON_ENV[@]+"${ICON_ENV[@]}"} xcrun --find actool >/dev/null 2>&1 \
-    && env ${ICON_ENV[@]+"${ICON_ENV[@]}"} xcrun actool "$PWD/assets/Kufi.icon" \
+    && env ${ICON_ENV[@]+"${ICON_ENV[@]}"} xcrun actool "$PWD/assets/$ICON.icon" \
         "$PWD/Resources/Assets.xcassets" --accent-color AccentColor \
-        --compile "$PWD/$APP/Contents/Resources" --app-icon Kufi --platform macosx \
+        --compile "$PWD/$APP/Contents/Resources" --app-icon "$ICON" --platform macosx \
         --minimum-deployment-target 26.0 \
         --output-partial-info-plist "$PWD/build/icon-partial.plist" \
         --output-format human-readable-text >"$ICON_LOG" 2>&1 \
@@ -90,11 +95,11 @@ if env ${ICON_ENV[@]+"${ICON_ENV[@]}"} xcrun --find actool >/dev/null 2>&1 \
 else
     [[ -f "$ICON_LOG" ]] && sed 's/^/    /' "$ICON_LOG" | head -20
     if [[ -n "${CI:-}" ]]; then
-        echo "error: could not compile assets/Kufi.icon" >&2
+        echo "error: could not compile assets/$ICON.icon" >&2
         exit 1
     fi
-    echo "    actool failed or unavailable, using the static assets/Kufi.icns (no dark or tinted icon, system accent color)"
-    cp assets/Kufi.icns "$APP/Contents/Resources/Kufi.icns"
+    echo "    actool failed or unavailable, using the static assets/$ICON.icns (no dark or tinted icon, system accent color)"
+    cp "assets/$ICON.icns" "$APP/Contents/Resources/$ICON.icns"
 fi
 
 echo "==> Signing (ad-hoc)"
