@@ -5,6 +5,7 @@ import SwiftUI
 
 enum SettingsTab: Hashable {
     case general
+    case appearance
     case buddies
     case whatsNew
     case about
@@ -20,6 +21,9 @@ struct SettingsView: View {
         TabView(selection: $model.settingsTab) {
             Tab("General", systemImage: "gearshape", value: .general) {
                 GeneralSettingsPane()
+            }
+            Tab("Appearance", systemImage: "paintpalette", value: .appearance) {
+                AppearanceSettingsPane()
             }
             Tab("Coffee Buddies", systemImage: "person.2", value: .buddies) {
                 BuddiesSettingsPane()
@@ -60,11 +64,7 @@ struct GeneralSettingsPane: View {
 
             SettingsSection("Startup") {
                 SettingsRow("Launch at login", subtitle: "So you never miss a coffee") {
-                    Toggle("Launch at login", isOn: $launchAtLogin)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .labelsHidden()
-                        .tint(.coffee)
+                    SettingsSwitch("Launch at login", isOn: $launchAtLogin)
                         .onChange(of: launchAtLogin) { _, enabled in setLaunchAtLogin(enabled) }
                 } below: {
                     if let launchAtLoginError {
@@ -72,12 +72,6 @@ struct GeneralSettingsPane: View {
                             .font(.caption)
                             .foregroundStyle(.red)
                     }
-                }
-            }
-
-            SettingsSection("Popup") {
-                SettingsRow("Test popup", subtitle: "See what your coffee buddies see") {
-                    Button("Show") { model.showTestPopup() }
                 }
             }
 
@@ -142,7 +136,7 @@ struct BuddiesSettingsPane: View {
                                 .frame(minWidth: 64)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(.coffee)
+                        .accentTint()
                     }
                 }
             }
@@ -158,7 +152,7 @@ struct BuddiesSettingsPane: View {
                                 Text("Add").frame(minWidth: 64)
                             }
                             .buttonStyle(.borderedProminent)
-                            .tint(.coffee)
+                            .accentTint()
                             .disabled(addDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isAdding)
                         }
                         if let addError {
@@ -307,11 +301,7 @@ struct AboutSettingsPane: View {
                 CheckForUpdatesRow()
                 SettingsDivider()
                 SettingsRow("Check automatically", subtitle: "Asks GitHub once a day for a newer version") {
-                    Toggle("Check automatically", isOn: $settings.checkForUpdates)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .labelsHidden()
-                        .tint(.coffee)
+                    SettingsSwitch("Check automatically", isOn: $settings.checkForUpdates)
                 }
             }
         }
@@ -336,7 +326,7 @@ private struct CheckForUpdatesRow: View {
                 if model.availableUpdate != nil {
                     Button("Show Update") { model.settingsTab = .whatsNew }
                         .buttonStyle(.borderedProminent)
-                        .tint(.coffee)
+                        .accentTint()
                         .help("See what's new and how to update")
                 }
             }
@@ -451,6 +441,25 @@ extension SettingsRow where Below == EmptyView {
     }
 }
 
+/// A small switch in the accent color, for a row that already has a label.
+struct SettingsSwitch: View {
+    let title: String
+    @Binding var isOn: Bool
+
+    init(_ title: String, isOn: Binding<Bool>) {
+        self.title = title
+        _isOn = isOn
+    }
+
+    var body: some View {
+        Toggle(title, isOn: $isOn)
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .labelsHidden()
+            .accentTint()
+    }
+}
+
 /// A card row without a label, for a single full-width control.
 struct SettingsBlock<Content: View>: View {
     @ViewBuilder var content: Content
@@ -481,6 +490,8 @@ struct InsetTextField: View {
             .textFieldStyle(.plain)
             .labelsHidden()
             .font(font)
+            // The text cursor and selection.
+            .accentTint()
             // Our own placeholder, so it's reliably dimmed.
             .background(alignment: .leading) {
                 if text.isEmpty {

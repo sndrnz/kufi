@@ -64,6 +64,21 @@ enum DebugSnapshots {
         let offline = model("offline", buddies: [alex], version: "0.1.1")
         offline.updates.debugSetManualCheck(.failed)
 
+        // Everything under Appearance changed, on the Mac that counts down to a coffee.
+        let customized = model("customized", buddies: [alex, sam, maya])
+        customized.populateForSnapshots(waitingFor: sam.id, meetupWith: maya.id, historyWith: alex)
+        customized.settings.accentTheme = .blueberry
+        customized.settings.menuBarSymbol = .mug
+        customized.settings.countdownSymbol = .stopwatch
+        customized.settings.countdownFormat = .seconds
+        customized.settings.popupPosition = .topRight
+        customized.settings.shakeStyle = .off
+        customized.settings.requestSound = .none
+        let customizedCounting = model("customized-counting", buddies: [alex])
+        customizedCounting.settings.countdownSymbol = .stopwatch
+        customizedCounting.settings.countdownFormat = .seconds
+        customizedCounting.debugSetState(pending: [], meetups: Array(counting.meetups.values), history: [])
+
         let answer = CoffeeAnswer.onMyWay
         let views: [(String, AnyView)] = [
             ("request", AnyView(RequestPopup(senderName: "Alex", sentAt: .now.addingTimeInterval(-150),
@@ -75,6 +90,21 @@ enum DebugSnapshots {
             ("toast", AnyView(ToastView(badge: .sent, title: "Coffee request sent",
                                         subtitle: "Waiting for an answer…"))),
             ("menubar-countdown", AnyView(MenuBarIcon(model: counting))),
+            ("menubar-countdown-customized", AnyView(MenuBarIcon(model: customizedCounting))),
+            ("menubar-icons", AnyView(HStack(spacing: 12) {
+                ForEach(MenuBarSymbol.allCases, id: \.self) { option in
+                    Image(systemName: option.symbol(connected: true))
+                    Image(systemName: option.symbol(connected: false))
+                }
+            })),
+            ("request-accents", AnyView(LazyVGrid(columns: [GridItem(.fixed(480)), GridItem(.fixed(480))]) {
+                ForEach(AccentTheme.allCases, id: \.self) { theme in
+                    RequestPopup(senderName: "Alex", sentAt: .now.addingTimeInterval(-150),
+                                 expiresAt: .now.addingTimeInterval(450)) { _ in }
+                        .environment(\.accentTheme, theme)
+                }
+            })),
+            ("panel-customized", AnyView(panel(customized))),
             ("panel-empty", AnyView(panel(empty))),
             ("panel-single", AnyView(panel(single))),
             ("panel-busy", AnyView(panel(busy))),
@@ -105,6 +135,9 @@ enum DebugSnapshots {
         // Settings tabs (the window's toolbar can't be rendered offscreen, only the content).
         let panes: [(String, AnyView)] = [
             ("general", AnyView(GeneralSettingsPane().environment(single))),
+            ("appearance", AnyView(AppearanceSettingsPane().environment(single))),
+            ("appearance-customized", AnyView(AppearanceSettingsPane().environment(customized)
+                .accentTheme(from: customized.settings))),
             ("buddies-empty", AnyView(BuddiesSettingsPane().environment(empty))),
             ("buddies", AnyView(BuddiesSettingsPane().environment(busy))),
             ("history", AnyView(BuddyHistoryView(buddy: alex).environment(busy))),
@@ -166,6 +199,7 @@ enum DebugSnapshots {
     private static func panel(_ model: CoffeeModel) -> some View {
         MenuBarPanel()
             .environment(model)
+            .accentTheme(from: model.settings)
             .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 12))
     }
 }

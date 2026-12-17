@@ -86,7 +86,7 @@ private struct HomebrewUpdateRow: View {
                 if homebrew.canUpdate {
                     Button("Update") { homebrew.update() }
                         .buttonStyle(.borderedProminent)
-                        .tint(.coffee)
+                        .accentTint()
                         .disabled(homebrew.state == .updating)
                         .help("Runs \(Homebrew.upgradeCommand); Kufi reopens when it's done")
                 }
@@ -128,7 +128,7 @@ private struct ReleaseNoteItem: View {
             Text("•")
                 .foregroundStyle(.secondary)
             Text(attributed)
-                .tint(.coffee)
+                .accentTint()
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

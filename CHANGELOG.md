@@ -13,6 +13,11 @@ Markdown such as **bold** and [links](https://github.com/sndrnz/kufi) works.
 
 ## Unreleased
 
+- **Make Kufi yours.** The new **Appearance** tab in the settings lets you pick an accent color, the menu bar icon and how the countdown looks.
+- **Popups your way.** Choose where they appear, how wildly they shake and which sound they play, or turn shake and sound off. **Test popup** moved there too, so you can try it right away.
+- The countdown in the menu bar shows the last minute in seconds. Prefer minutes only, or minutes and seconds all the way? Change it under **Appearance → Menu bar icon**.
+- Popups fade instead of shaking and zooming when **Reduce Motion** is turned on in the macOS accessibility settings.
+
 ## 0.3.0
 
 - **In 5 min means 5 min.** When someone answers **In 5 min**, both of you see the countdown in the menu bar (minutes left next to the icon, details in the panel), and after five minutes a popup tells you both it's time for coffee. Either of you can **Call Off** the coffee, and the countdown stops on both Macs. The countdown only runs if you both have this version.

@@ -165,14 +165,14 @@ enum DebugSelfTest {
         await waitFor("Bob got another request") { bob.debugHasIncomingRequest }
         bob.debugAnswerIncoming(with: .fiveMinutes)
         await waitFor("Alice counts down again") { alice2.meetups[alice2BobID] != nil }
-        check(alice2.countdownMinutes == 2 && bob.countdownMinutes == 2, "both menu bar icons show 2 minutes")
-        await waitFor("both menu bar icons go down to 1 minute", timeout: 10) {
-            alice2.countdownMinutes == 1 && bob.countdownMinutes == 1
+        check(alice2.countdownText == "2m" && bob.countdownText == "2m", "both menu bar icons show 2 minutes")
+        await waitFor("both menu bar icons count the last minute in seconds", timeout: 10) {
+            alice2.countdownText?.hasSuffix("s") == true && bob.countdownText?.hasSuffix("s") == true
         }
         bob.callOffMeetup(bobAliceID)
         check(bob.meetups.isEmpty, "Bob called off the coffee")
         await waitFor("Alice's countdown was called off") { alice2.meetups.isEmpty }
-        check(alice2.countdownMinutes == nil && bob.countdownMinutes == nil, "the menu bar icons are back to normal")
+        check(alice2.countdownText == nil && bob.countdownText == nil, "the menu bar icons are back to normal")
         check(alice2.history(with: alice2BobID).first?.kind == .theyCalledOff, "Alice's history says Bob called it off")
         check(bob.history(with: bobAliceID).first?.kind == .youCalledOff, "Bob's history says he called it off")
         check(alice2.debugMeetupsShown == 1 && bob.debugMeetupsShown == 1, "no popup for the called-off coffee")
