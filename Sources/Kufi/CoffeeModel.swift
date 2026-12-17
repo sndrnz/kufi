@@ -42,6 +42,13 @@ final class CoffeeModel {
 
     /// Our own requests that haven't been answered yet, one per buddy.
     private(set) var pending: [Buddy.ID: PendingRequest] = [:]
+    /// Coffees agreed on with "In 5 min" (in either direction), one per buddy. Both sides
+    /// get a popup when it's time.
+    private(set) var meetups: [Buddy.ID: Meetup] = [:]
+    /// Whole minutes until the next of these coffees, for the menu bar icon.
+    private(set) var countdownMinutes: Int?
+    /// What "In 5 min" means; shorter in the self-test.
+    @ObservationIgnored var meetupDelay = Meetup.delay
     /// Requests that expired on this Mac without an answer; shown as a badge in the menu bar.
     private(set) var unseenMissed = 0
     /// The selected settings tab, so other places can open the settings on a specific tab.
@@ -79,6 +86,10 @@ final class CoffeeModel {
     /// All our recent requests (by id), so late replies still show.
     @ObservationIgnored private var ownRequests: [String: (buddyID: Buddy.ID, sentAt: Date)] = [:]
     @ObservationIgnored private var pendingTimeouts: [Buddy.ID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var meetupTimers: [Buddy.ID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var countdownTicker: Task<Void, Never>?
+    /// How many "time for coffee" popups were shown (for the self-test).
+    @ObservationIgnored private var meetupsShown = 0
     @ObservationIgnored private var nameChangeHello: Task<Void, Never>?
 
     init(settings: AppSettings = AppSettings(), version: AppVersion? = AppVersion(Bundle.main.shortVersion)) {
@@ -109,6 +120,7 @@ final class CoffeeModel {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.connect()
+                self?.checkMeetups()
                 self?.updates.checkIfDue()
             }
         }
@@ -248,6 +260,7 @@ final class CoffeeModel {
     /// Drops everything in flight with a buddy.
     private func forget(_ buddy: Buddy) {
         clearPending(buddy.id)
+        clearMeetup(buddy.id)
         ownRequests = ownRequests.filter { $0.value.buddyID != buddy.id }
         queued.removeAll { $0.channel == buddy.channel }
         if let incoming, incoming.request.channel == buddy.channel {
@@ -278,6 +291,13 @@ final class CoffeeModel {
     ///   where the menu bar panel isn't open to show the waiting state).
     func askForCoffee(_ buddyID: Buddy.ID, confirm: Bool = false) {
         guard let buddy = settings.buddy(buddyID) else { return }
+        if let meetup = meetups[buddyID] {
+            if confirm {
+                popups.showToast(badge: .waiting, title: "You're already having coffee with \(buddy.displayName)",
+                                 subtitle: "At \(meetup.at.formatted(date: .omitted, time: .shortened))")
+            }
+            return
+        }
         guard pending[buddyID] == nil else {
             if confirm {
                 popups.showToast(badge: .waiting, title: "Already waiting for \(buddy.displayName)")
@@ -360,6 +380,75 @@ final class CoffeeModel {
         log(.noAnswer, buddyID: request.buddyID, name: name)
         popups.showMessage(badge: .noAnswer, title: "No answer from \(name)",
                            subtitle: "Nobody reacted within 10 minutes. Maybe walk over?")
+    }
+
+    // MARK: - In 5 min
+
+    private func startMeetup(for requestID: String, with buddyID: Buddy.ID, youAsked: Bool, answeredAt: Date) {
+        let meetup = Meetup(requestID: requestID, buddyID: buddyID, youAsked: youAsked,
+                            answeredAt: answeredAt, delay: meetupDelay)
+        // A reply that arrives late (e.g. after being offline) has nothing left to count down.
+        guard meetup.state(at: .now) == .upcoming else { return }
+        clearMeetup(buddyID)
+        meetups[buddyID] = meetup
+        meetupTimers[buddyID] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(meetup.at.timeIntervalSinceNow))
+            guard !Task.isCancelled else { return }
+            self?.meetupDue(meetup)
+        }
+        updateCountdown()
+    }
+
+    private func clearMeetup(_ buddyID: Buddy.ID) {
+        guard meetups.removeValue(forKey: buddyID) != nil else { return }
+        meetupTimers.removeValue(forKey: buddyID)?.cancel()
+        updateCountdown()
+    }
+
+    /// Follows the next coffee, changing `countdownMinutes` once a minute.
+    private func updateCountdown() {
+        countdownTicker?.cancel()
+        let next = meetups.values.min { $0.at < $1.at }
+        countdownMinutes = next?.minutesLeft(at: .now)
+        guard let next else { return }
+        countdownTicker = Task { [weak self] in
+            while let minutes = next.minutesLeft(at: .now) {
+                self?.countdownMinutes = minutes
+                let nextChange = next.at.addingTimeInterval(-Double(minutes - 1) * 60)
+                try? await Task.sleep(for: .seconds(nextChange.timeIntervalSinceNow))
+                guard !Task.isCancelled else { return }
+            }
+        }
+    }
+
+    /// After waking from sleep: timers may have been due meanwhile.
+    private func checkMeetups() {
+        for meetup in meetups.values where meetup.state(at: .now) != .upcoming {
+            meetupDue(meetup)
+        }
+        updateCountdown()
+    }
+
+    private func meetupDue(_ meetup: Meetup) {
+        guard meetups[meetup.buddyID] == meetup else { return }
+        clearMeetup(meetup.buddyID)
+        // Hours later (the Mac was asleep), the popup would only be confusing.
+        guard meetup.state(at: .now) != .stale else { return }
+        meetupsShown += 1
+        let name = settings.buddy(meetup.buddyID)?.displayName ?? Buddy.placeholderName
+        popups.showMessage(badge: .coffee, title: "Time for coffee with \(name)",
+                           subtitle: meetup.youAsked ? "\(name) should be on the way." : "\(name) is expecting you.",
+                           sound: "Hero", duration: 30)
+    }
+
+    /// Calls off a coffee agreed on with "In 5 min", on both Macs.
+    func callOffMeetup(_ buddyID: Buddy.ID) {
+        guard let meetup = meetups[buddyID] else { return }
+        clearMeetup(buddyID)
+        guard let buddy = settings.buddy(buddyID) else { return }
+        // Older Kufis ignore a cancel for a request that's no longer open.
+        send(.cancel, requestID: meetup.requestID, to: buddy.channel)
+        log(.youCalledOff, buddy)
     }
 
     private func send(_ kind: KufiMessage.Kind, requestID: String = UUID().uuidString,
@@ -447,12 +536,24 @@ final class CoffeeModel {
             if answer.isPositive {
                 settings.updateBuddy(buddy.id) { $0.lastCoffeeAt = .now }
             }
+            // The latest answer wins: "In 5 min" (re)starts the countdown, "Let's go" ends it.
+            if answer == .fiveMinutes {
+                startMeetup(for: message.requestID, with: buddy.id, youAsked: true, answeredAt: event.date)
+            } else if answer == .onMyWay {
+                clearMeetup(buddy.id)
+            }
             let title = answer.title(name: buddy.displayName)
             log(.theyAnswered(answer), buddy)
             popups.showMessage(badge: answer.badge, title: title, subtitle: answer.subtitle,
                                sound: answer.isPositive ? "Hero" : "Pop")
 
         case .cancel:
+            if meetups[buddy.id]?.requestID == message.requestID {
+                clearMeetup(buddy.id)
+                log(.theyCalledOff, buddy)
+                popups.showToast(badge: .cancelled, title: "\(buddy.displayName) called off the coffee")
+                return
+            }
             if incoming?.request.message.requestID == message.requestID {
                 closeIncoming()
                 showNextQueued()
@@ -522,6 +623,11 @@ final class CoffeeModel {
         log(.youAnswered(answer), buddyID: settings.buddy(on: request.channel)?.id, name: senderName(of: request))
         if answer.isPositive, let buddy = settings.buddy(on: request.channel) {
             settings.updateBuddy(buddy.id) { $0.lastCoffeeAt = .now }
+            if answer == .fiveMinutes {
+                startMeetup(for: request.message.requestID, with: buddy.id, youAsked: false, answeredAt: .now)
+            } else {
+                clearMeetup(buddy.id)
+            }
         }
         reply(to: request, with: answer)
     }
@@ -602,14 +708,18 @@ final class CoffeeModel {
 
     var debugHasIncomingRequest: Bool { incoming != nil }
 
+    var debugMeetupsShown: Int { meetupsShown }
+
     /// Answers the request popup that's currently open, as if the button was clicked.
     func debugAnswerIncoming(with answer: CoffeeAnswer) {
         guard let id = incoming?.request.message.requestID else { return }
         answerIncoming(id, with: answer)
     }
 
-    func debugSetState(pending: [PendingRequest], history: [CoffeeEvent]) {
+    func debugSetState(pending: [PendingRequest], meetups: [Meetup] = [], history: [CoffeeEvent]) {
         self.pending = Dictionary(uniqueKeysWithValues: pending.map { ($0.buddyID, $0) })
+        self.meetups = Dictionary(uniqueKeysWithValues: meetups.map { ($0.buddyID, $0) })
+        updateCountdown()
         settings.debugSetHistory(history)
     }
     #endif

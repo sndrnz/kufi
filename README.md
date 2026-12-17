@@ -9,6 +9,7 @@ A tiny macOS menu bar app for asking your colleagues to grab a coffee. Messages 
 - Click ☕ in the menu bar and click **Ask** next to one of your coffee buddies. The panel shows a live "waiting" state per person with a countdown and your recent coffee activity.
 - On their Mac, a popup appears **in the center of the screen**, above everything (full-screen apps and all Spaces included), with a sound and a little shake. It doesn't steal keyboard focus, so nobody accidentally answers while typing.
 - They answer **Let's go**, **In 5 min** or **Not now**, and the answer pops up on your screen. If several people ask you at once, their popups come one after the other.
+- **In 5 min** starts a countdown on both Macs (minutes left next to the menu bar icon, details in the panel). When it ends, you both get a "time for coffee" popup. Either of you can **Call Off** the coffee before then.
 - If nobody answers, the popup nags (sound + shake) every minute and gives up after 10 minutes. You get a "didn't see it" note, they get a missed-coffee counter in the menu bar.
 - **Snooze** (30 min / 1 h / 2 h / rest of today) for meetings and screen sharing. Requests are answered automatically with "do not disturb".
 
@@ -68,7 +69,7 @@ Kufi uses [ntfy](https://ntfy.sh), a simple open-source pub/sub service over HTT
   {"app":"kufi","version":1,"kind":"request","requestID":"…","senderID":"…","senderName":"Alex"}
   ```
 
-  `kind` is `request`, `reply` (with an `answer`) or `cancel`. `add` goes to someone's home topic, `hello` tells a buddy your name (after adding or renaming yourself) and `bye` says you removed them.
+  `kind` is `request`, `reply` (with an `answer`) or `cancel`. There's no message for the "In 5 min" countdown: each Kufi sets it to 5 minutes after the reply, and a `cancel` with the same `requestID` calls the coffee off. `add` goes to someone's home topic, `hello` tells a buddy your name (after adding or renaming yourself) and `bye` says you removed them.
 
 **Privacy:** Anyone who has your Kufi link can add themselves as your coffee buddy (you'll see them in the list and can remove them), but they can't read your conversations with others. Messages on ntfy.sh aren't encrypted, and Kufi only sends names and coffee requests. If you want more, run your own ntfy server (a single binary or Docker container) and point your link at it with `defaults write dev.sndrnz.Kufi server https://ntfy.example.com`; plain `http://` works for servers on the local network. Buddies on other servers work too.
 
@@ -102,7 +103,7 @@ docker stop kufi-ntfy
 
 - `Sources/KufiCore`: message format, ntfy event parsing, channels, keys and links, buddies, subscriptions (no UI)
 - `Sources/Kufi/KufiApp.swift`: SwiftUI app: menu bar extra and settings window
-- `Sources/Kufi/CoffeeModel.swift`: the app logic (buddies, asking, answering, timeouts, snooze)
+- `Sources/Kufi/CoffeeModel.swift`: the app logic (buddies, asking, answering, timeouts, "In 5 min" countdowns, snooze)
 - `Sources/Kufi/UpdateChecker.swift`: asks GitHub for the latest release; parsing and when to check are in `KufiCore/UpdateCheck.swift`
 - `Sources/Kufi/HomebrewUpdater.swift`: the **Update** button, running `brew` (see `KufiCore/Homebrew.swift`)
 - `Sources/Kufi/Views`: SwiftUI views (menu bar panel, popups, settings, theme)

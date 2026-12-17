@@ -13,6 +13,7 @@ Markdown such as **bold** and [links](https://github.com/sndrnz/kufi) works.
 
 ## Unreleased
 
+- **In 5 min means 5 min.** When someone answers **In 5 min**, both of you see the countdown in the menu bar (minutes left next to the icon, details in the panel), and after five minutes a popup tells you both it's time for coffee. Either of you can **Call Off** the coffee, and the countdown stops on both Macs. The countdown only runs if you both have this version.
 - **Check for updates yourself.** Click **Check Now** under **About → Updates**, even with the automatic check turned off.
 
 ## 0.2.0

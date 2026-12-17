@@ -78,7 +78,7 @@ extension CoffeeAnswer {
     var subtitle: String? {
         switch self {
         case .onMyWay: "See you at the coffee machine ☕"
-        case .fiveMinutes: "Get the cups ready."
+        case .fiveMinutes: "Kufi tells you both when it's time."
         case .cantRightNow: "Maybe later?"
         case .snoozed: "Kufi is snoozed on their Mac."
         case .missed: "Maybe walk over?"
@@ -102,7 +102,7 @@ extension CoffeeEvent {
         case .youAsked: .sent
         case .youCancelled: .cancelled
         case .theyAdded: .sent
-        case .theyRemoved, .theyCancelled: .cancelled
+        case .theyRemoved, .theyCancelled, .youCalledOff, .theyCalledOff: .cancelled
         case .theyAnswered(let answer): answer.badge
         case .noAnswer: .noAnswer
         case .youAnswered(.missed): .missed
@@ -120,6 +120,8 @@ extension CoffeeEvent {
         case .theyAnswered(let answer): answer.title(name: name)
         case .noAnswer: "\(name) didn't answer"
         case .theyCancelled: "\(name) cancelled the coffee"
+        case .youCalledOff: "You called off the coffee with \(name)"
+        case .theyCalledOff: "\(name) called off the coffee"
         case .youAnswered(.missed): "You missed a coffee from \(name)"
         case .youAnswered(.snoozed): "\(name) asked while you were snoozed"
         case .youAnswered(let answer): "You told \(name): \(answer.shortLabel)"

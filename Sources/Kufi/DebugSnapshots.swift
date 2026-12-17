@@ -37,7 +37,11 @@ enum DebugSnapshots {
         let empty = model("empty", buddies: [])
         let single = model("single", buddies: [alex])
         let busy = model("busy", buddies: [alex, sam, maya])
-        busy.populateForSnapshots(waitingFor: sam.id, historyWith: alex)
+        busy.populateForSnapshots(waitingFor: sam.id, meetupWith: maya.id, historyWith: alex)
+        let counting = model("counting", buddies: [alex])
+        counting.debugSetState(pending: [], meetups: [
+            Meetup(requestID: "debug", buddyID: alex.id, youAsked: true, answeredAt: .now.addingTimeInterval(-80)),
+        ], history: [])
         // Updated from a version before What's New, so the panel points to the notes.
         let updated = model("updated", buddies: [alex, sam], version: "0.1.1")
         // A newer version is out too: its hint replaces the What's New one.
@@ -66,8 +70,11 @@ enum DebugSnapshots {
                                              expiresAt: .now.addingTimeInterval(450)) { _ in })),
             ("answer", AnyView(MessagePopup(badge: answer.badge, title: answer.title(name: "Alex"),
                                             subtitle: answer.subtitle))),
+            ("meetup", AnyView(MessagePopup(badge: .coffee, title: "Time for coffee with Alex",
+                                            subtitle: "Alex should be on the way."))),
             ("toast", AnyView(ToastView(badge: .sent, title: "Coffee request sent",
                                         subtitle: "Waiting for an answer…"))),
+            ("menubar-countdown", AnyView(MenuBarIcon(model: counting))),
             ("panel-empty", AnyView(panel(empty))),
             ("panel-single", AnyView(panel(single))),
             ("panel-busy", AnyView(panel(busy))),
@@ -165,15 +172,19 @@ enum DebugSnapshots {
 
 extension CoffeeModel {
     /// Fake state for the snapshots: waiting for an answer, snoozed, some history.
-    func populateForSnapshots(waitingFor buddyID: Buddy.ID, historyWith buddy: Buddy) {
+    func populateForSnapshots(waitingFor buddyID: Buddy.ID, meetupWith: Buddy.ID? = nil, historyWith buddy: Buddy) {
         func event(_ kind: CoffeeEvent.Kind, hoursAgo: Double) -> CoffeeEvent {
             CoffeeEvent(kind: kind, buddyID: buddy.id, buddyName: buddy.displayName,
                         date: .now.addingTimeInterval(-hoursAgo * 3600))
         }
         debugSetState(
             pending: [PendingRequest(id: "debug", buddyID: buddyID, sentAt: .now.addingTimeInterval(-200))],
+            meetups: meetupWith.map {
+                [Meetup(requestID: "debug-meetup", buddyID: $0, youAsked: true, answeredAt: .now.addingTimeInterval(-80))]
+            } ?? [],
             history: [
                 event(.theyAnswered(.onMyWay), hoursAgo: 1),
+                event(.theyCalledOff, hoursAgo: 1.5),
                 event(.youAsked, hoursAgo: 1.05),
                 event(.youAnswered(.missed), hoursAgo: 2),
                 event(.youAnswered(.cantRightNow), hoursAgo: 2.5),
