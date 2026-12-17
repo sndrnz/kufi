@@ -23,6 +23,15 @@ final class AppSettings {
         static let lastSeenVersion = "lastSeenVersion"
         static let checkForUpdates = "checkForUpdates"
         static let dismissedUpdate = "dismissedUpdate"
+        static let accentTheme = "accentTheme"
+        static let menuBarSymbol = "menuBarSymbol"
+        static let countdownSymbol = "countdownSymbol"
+        static let countdownFormat = "countdownFormat"
+        static let popupPosition = "popupPosition"
+        static let shakeStyle = "shakeStyle"
+        static let requestSound = "requestSound"
+        static let repeatRequestSound = "repeatRequestSound"
+        static let playAnswerSounds = "playAnswerSounds"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -63,6 +72,51 @@ final class AppSettings {
         didSet { defaults.set(dismissedUpdate?.description, forKey: Key.dismissedUpdate) }
     }
 
+    // MARK: Appearance
+
+    var accentTheme: AccentTheme {
+        didSet { defaults.set(accentTheme.rawValue, forKey: Key.accentTheme) }
+    }
+
+    var menuBarSymbol: MenuBarSymbol {
+        didSet { defaults.set(menuBarSymbol.rawValue, forKey: Key.menuBarSymbol) }
+    }
+
+    var countdownSymbol: CountdownSymbol {
+        didSet { defaults.set(countdownSymbol.rawValue, forKey: Key.countdownSymbol) }
+    }
+
+    var countdownFormat: CountdownFormat {
+        didSet {
+            defaults.set(countdownFormat.rawValue, forKey: Key.countdownFormat)
+            onCountdownFormatChange?()
+        }
+    }
+
+    var popupPosition: PopupPosition {
+        didSet { defaults.set(popupPosition.rawValue, forKey: Key.popupPosition) }
+    }
+
+    var shakeStyle: ShakeStyle {
+        didSet { defaults.set(shakeStyle.rawValue, forKey: Key.shakeStyle) }
+    }
+
+    var requestSound: PopupSound {
+        didSet { defaults.set(requestSound.rawValue, forKey: Key.requestSound) }
+    }
+
+    /// Play the sound again with every reminder, not just when the request arrives.
+    var repeatRequestSound: Bool {
+        didSet { defaults.set(repeatRequestSound, forKey: Key.repeatRequestSound) }
+    }
+
+    /// For answers and when it's time for coffee.
+    var playAnswerSounds: Bool {
+        didSet { defaults.set(playAnswerSounds, forKey: Key.playAnswerSounds) }
+    }
+
+    // MARK: -
+
     static let recentCountOptions = [0, 3, 5, 10, 15]
     static let defaultRecentCount = 5
 
@@ -86,6 +140,7 @@ final class AppSettings {
     @ObservationIgnored var onChannelsChange: (() -> Void)?
     @ObservationIgnored var onNameChange: (() -> Void)?
     @ObservationIgnored var onCheckForUpdatesChange: (() -> Void)?
+    @ObservationIgnored var onCountdownFormatChange: (() -> Void)?
 
     /// The newest version whose release notes were shown (or that was freshly installed).
     /// Missing for installs from before What's New, which counts as nothing seen yet.
@@ -102,6 +157,11 @@ final class AppSettings {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+
+        /// The stored choice, or the default if there's none (or one this version doesn't know).
+        func choice<T: RawRepresentable<String>>(_ key: String, default fallback: T) -> T {
+            defaults.string(forKey: key).flatMap { T(rawValue: $0) } ?? fallback
+        }
 
         if let id = defaults.string(forKey: Key.clientID) {
             clientID = id
@@ -133,6 +193,15 @@ final class AppSettings {
             ?? Self.defaultRecentCount
         checkForUpdates = defaults.object(forKey: Key.checkForUpdates) as? Bool ?? true
         dismissedUpdate = defaults.string(forKey: Key.dismissedUpdate).flatMap(AppVersion.init)
+        accentTheme = choice(Key.accentTheme, default: .coffee)
+        menuBarSymbol = choice(Key.menuBarSymbol, default: .cup)
+        countdownSymbol = choice(Key.countdownSymbol, default: .timer)
+        countdownFormat = choice(Key.countdownFormat, default: .hybrid)
+        popupPosition = choice(Key.popupPosition, default: .center)
+        shakeStyle = choice(Key.shakeStyle, default: .normal)
+        requestSound = choice(Key.requestSound, default: .glass)
+        repeatRequestSound = defaults.object(forKey: Key.repeatRequestSound) as? Bool ?? true
+        playAnswerSounds = defaults.object(forKey: Key.playAnswerSounds) as? Bool ?? true
 
         if let data = defaults.data(forKey: Key.buddies), let stored = Buddy.decodeList(data) {
             buddies = stored

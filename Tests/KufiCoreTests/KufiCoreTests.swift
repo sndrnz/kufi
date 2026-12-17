@@ -535,17 +535,61 @@ import Testing
         #expect(meetup.state(at: meetup.at.addingTimeInterval(Meetup.grace + 1)) == .stale)
     }
 
-    @Test func minutesLeftRoundUp() {
+    @Test func secondsLeftRoundUp() {
         let meetup = meetup()
-        #expect(meetup.minutesLeft(at: answeredAt) == 5)
-        #expect(meetup.minutesLeft(at: answeredAt.addingTimeInterval(59)) == 5)
-        #expect(meetup.minutesLeft(at: answeredAt.addingTimeInterval(60)) == 4)
-        #expect(meetup.minutesLeft(at: meetup.at.addingTimeInterval(-1)) == 1)
-        #expect(meetup.minutesLeft(at: meetup.at) == nil)
+        #expect(meetup.secondsLeft(at: answeredAt) == 300)
+        #expect(meetup.secondsLeft(at: answeredAt.addingTimeInterval(0.5)) == 300)
+        #expect(meetup.secondsLeft(at: answeredAt.addingTimeInterval(1)) == 299)
+        #expect(meetup.secondsLeft(at: meetup.at.addingTimeInterval(-0.1)) == 1)
+        #expect(meetup.secondsLeft(at: meetup.at) == nil)
     }
 
-    @Test func minutesLeftNeverExceedTheCountdown() {
+    @Test func secondsLeftNeverExceedTheCountdown() {
         // This Mac's clock is 10 seconds behind ntfy's.
-        #expect(meetup().minutesLeft(at: answeredAt.addingTimeInterval(-10)) == 5)
+        #expect(meetup().secondsLeft(at: answeredAt.addingTimeInterval(-10)) == 300)
+    }
+}
+
+@Suite struct CountdownFormatTests {
+    /// Every text shown during a countdown from 5 minutes, in order.
+    func shown(_ format: CountdownFormat) -> [String] {
+        var texts: [String] = []
+        var seconds = 300
+        while seconds > 0 {
+            texts.append(format.text(secondsLeft: seconds))
+            seconds = format.nextChange(after: seconds)
+        }
+        return texts
+    }
+
+    @Test func minutes() {
+        #expect(shown(.minutes) == ["5m", "4m", "3m", "2m", "1m"])
+        #expect(CountdownFormat.minutes.text(secondsLeft: 241) == "5m")
+        #expect(CountdownFormat.minutes.text(secondsLeft: 240) == "4m")
+        #expect(CountdownFormat.minutes.text(secondsLeft: 1) == "1m")
+    }
+
+    @Test func seconds() {
+        #expect(shown(.seconds).count == 300)
+        #expect(CountdownFormat.seconds.text(secondsLeft: 300) == "05:00")
+        #expect(CountdownFormat.seconds.text(secondsLeft: 290) == "04:50")
+        #expect(CountdownFormat.seconds.text(secondsLeft: 9) == "00:09")
+    }
+
+    @Test func hybridSwitchesToSecondsInTheLastMinute() {
+        #expect(shown(.hybrid) == ["5m", "4m", "3m", "2m"] + (1...60).reversed().map { "\($0)s" })
+        #expect(CountdownFormat.hybrid.text(secondsLeft: 61) == "2m")
+        #expect(CountdownFormat.hybrid.text(secondsLeft: 40) == "40s")
+    }
+
+    /// The text must not change between two updates.
+    @Test(arguments: CountdownFormat.allCases) func textIsStableUntilTheNextChange(format: CountdownFormat) {
+        for seconds in 1...300 {
+            let next = format.nextChange(after: seconds)
+            #expect(next < seconds)
+            for between in (next + 1)...seconds {
+                #expect(format.text(secondsLeft: between) == format.text(secondsLeft: seconds))
+            }
+        }
     }
 }

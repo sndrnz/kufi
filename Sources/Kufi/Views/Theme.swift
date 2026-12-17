@@ -2,54 +2,43 @@ import AppKit
 import KufiCore
 import SwiftUI
 
-// MARK: - Colors
-
-extension Color {
-    static let coffee = Color(red: 0.55, green: 0.33, blue: 0.20)
-    static let latte = Color(red: 0.87, green: 0.63, blue: 0.40)
-}
-
-extension LinearGradient {
-    static let coffee = LinearGradient(colors: [.latte, .coffee], startPoint: .topLeading, endPoint: .bottomTrailing)
-}
-
 // MARK: - Badges
 
 /// A round, gradient-filled SF Symbol used on popups and in the activity list.
 struct Badge {
     let symbol: String
-    let colors: [Color]
+    /// `nil` for the accent color from the settings.
+    var colors: [Color]?
 
-    var gradient: LinearGradient {
-        LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-
-    static let coffee = Badge(symbol: "cup.and.heat.waves.fill", colors: [.latte, .coffee])
-    static let sent = Badge(symbol: "paperplane.fill", colors: [.latte, .coffee])
-    static let waiting = Badge(symbol: "hourglass", colors: [.latte, .coffee])
+    static let coffee = Badge(symbol: "cup.and.heat.waves.fill")
+    static let sent = Badge(symbol: "paperplane.fill")
+    static let waiting = Badge(symbol: "hourglass")
     static let warning = Badge(symbol: "exclamationmark.triangle.fill", colors: [.orange, .red])
     static let cancelled = Badge(symbol: "xmark", colors: [Color(white: 0.6), Color(white: 0.4)])
     static let noAnswer = Badge(symbol: "hourglass.bottomhalf.filled", colors: [Color(white: 0.6), Color(white: 0.4)])
     static let snoozed = Badge(symbol: "moon.zzz.fill", colors: [.indigo, .purple])
     static let missed = Badge(symbol: "bell.badge.fill", colors: [.orange, .pink])
-    static let whatsNew = Badge(symbol: "sparkles", colors: [.latte, .coffee])
-    static let update = Badge(symbol: "arrow.down", colors: [.latte, .coffee])
+    static let whatsNew = Badge(symbol: "sparkles")
+    static let update = Badge(symbol: "arrow.down")
 }
 
 struct BadgeView: View {
     let badge: Badge
     var size: CGFloat = 72
     var animate = false
+    @Environment(\.accentTheme) private var accentTheme
 
     var body: some View {
+        let colors = badge.colors ?? accentTheme.gradientColors
         Image(systemName: badge.symbol)
             .font(.system(size: size * 0.42, weight: .semibold))
             .foregroundStyle(.white)
             .symbolEffect(.wiggle, options: .repeat(.periodic(delay: 1.2)), isActive: animate)
             .frame(width: size, height: size)
-            .background(badge.gradient, in: .circle)
+            .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: .circle)
             .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
-            .shadow(color: (badge.colors.last ?? .black).opacity(0.35), radius: size * 0.14, y: size * 0.06)
+            .shadow(color: (colors.last ?? .black).opacity(0.35), radius: size * 0.14, y: size * 0.06)
     }
 }
 
@@ -182,7 +171,7 @@ struct PillButtonStyle: ButtonStyle {
                 .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                 .background {
                     if prominent {
-                        Capsule().fill(LinearGradient.coffee)
+                        Capsule().fill(.accentGradient)
                             .overlay(Capsule().fill(.white.opacity(hovering ? 0.12 : 0)))
                     } else {
                         Capsule().fill(Color.primary.opacity(hovering ? 0.14 : 0.08))
@@ -225,7 +214,7 @@ struct CapsuleButtonStyle: ButtonStyle {
     }
 }
 
-/// White label on the coffee gradient (Ask, Add a Coffee Buddy). Solid, so it reads the
+/// White label on the accent gradient (Ask, Add a Coffee Buddy). Solid, so it reads the
 /// same in light and dark mode.
 struct CoffeeCapsuleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -243,7 +232,7 @@ struct CoffeeCapsuleButtonStyle: ButtonStyle {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(LinearGradient.coffee, in: .capsule)
+                .background(.accentGradient, in: .capsule)
                 .overlay(Capsule().fill(.white.opacity(hovering && isEnabled ? 0.12 : 0)))
                 .contentShape(.capsule)
                 .opacity(isEnabled ? 1 : 0.5)
@@ -339,7 +328,7 @@ struct StatusPill: View {
 
 // MARK: - Buddies
 
-/// Initials on a coffee-colored circle.
+/// Initials on a circle in the accent color.
 struct BuddyAvatar: View {
     let buddy: Buddy
     var size: CGFloat = 30
@@ -349,7 +338,7 @@ struct BuddyAvatar: View {
             .font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(LinearGradient.coffee, in: .circle)
+            .background(.accentGradient, in: .circle)
     }
 
     static func initials(of name: String) -> String {

@@ -3,28 +3,24 @@ import KufiCore
 import SwiftUI
 
 /// The icon in the menu bar: a cup (outlined while offline), an hourglass while waiting,
-/// a timer with the minutes left while counting down to a coffee. Otherwise the number of
+/// a timer with the time left while counting down to a coffee. Otherwise the number of
 /// missed coffees is next to it; never both, as the two numbers would be hard to tell apart.
 struct MenuBarIcon: View {
     let model: CoffeeModel
 
     var body: some View {
-        let minutes = model.pending.isEmpty ? model.countdownMinutes : nil
-        let symbol = if !model.pending.isEmpty {
-            "hourglass"
-        } else if minutes != nil {
-            "timer"
-        } else if model.client.state == .connected {
-            "cup.and.saucer.fill"
+        let settings = model.settings
+        if !model.pending.isEmpty {
+            label("hourglass")
+        } else if let countdown = model.countdownText {
+            Image(nsImage: .countdown(countdown, symbol: settings.countdownSymbol.symbol))
         } else {
-            "cup.and.saucer"
+            label(settings.menuBarSymbol.symbol(connected: model.client.state == .connected))
         }
-        if let minutes {
-            HStack(spacing: 2) {
-                Image(systemName: symbol)
-                Text("\(minutes)m")
-            }
-        } else if model.unseenMissed > 0 {
+    }
+
+    @ViewBuilder private func label(_ symbol: String) -> some View {
+        if model.unseenMissed > 0 {
             HStack(spacing: 2) {
                 Image(systemName: symbol)
                 Text("\(model.unseenMissed)")
@@ -32,6 +28,36 @@ struct MenuBarIcon: View {
         } else {
             Image(systemName: symbol)
         }
+    }
+}
+
+private extension NSImage {
+    /// The countdown drawn as one image: the menu bar ignores the font of a `Text`, so with
+    /// its proportional digits the items next to it would move every second.
+    static func countdown(_ text: String, symbol: String?) -> NSImage {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        let string = NSAttributedString(string: text, attributes: [.font: font])
+        let icon = symbol.flatMap {
+            NSImage(systemSymbolName: $0, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: NSFont.systemFontSize, weight: .regular))
+        }
+        let textX = icon.map { $0.size.width + 4 } ?? 0
+        let height: CGFloat = 18
+        let size = NSSize(width: (textX + string.size().width).rounded(.up), height: height)
+
+        let image = NSImage(size: size, flipped: false) { _ in
+            if let icon {
+                icon.draw(in: NSRect(origin: NSPoint(x: 0, y: (height - icon.size.height) / 2), size: icon.size))
+            }
+            // Centers the digits, not the line, which also has room for descenders.
+            let baseline = (height - font.capHeight) / 2
+            string.draw(at: NSPoint(x: textX, y: baseline + font.descender))
+            return true
+        }
+        // Follows the menu bar's light or dark look.
+        image.isTemplate = true
+        image.accessibilityDescription = "Coffee in \(text)"
+        return image
     }
 }
 
@@ -173,7 +199,7 @@ private struct NoBuddiesCard: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
-                    .background(LinearGradient.coffee, in: .circle)
+                    .background(.accentGradient, in: .circle)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("No coffee buddies yet")
                         .font(.system(.headline, design: .rounded))

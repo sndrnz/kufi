@@ -19,6 +19,7 @@ struct KufiApp: App {
         MenuBarExtra {
             MenuBarPanel()
                 .environment(model)
+                .accentTheme(from: model.settings)
         } label: {
             MenuBarIcon(model: model)
         }
@@ -27,6 +28,7 @@ struct KufiApp: App {
         Settings {
             SettingsView()
                 .environment(model)
+                .accentTheme(from: model.settings)
         }
         .restorationBehavior(.disabled)
         // Open the settings on first launch so you can add your first coffee buddy.

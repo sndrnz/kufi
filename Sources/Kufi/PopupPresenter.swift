@@ -5,10 +5,15 @@ import SwiftUI
 /// Shows the floating popups: the coffee request, answers, and short toasts.
 @MainActor
 final class PopupPresenter {
+    private let settings: AppSettings
     private var requestPanel: FloatingPanel?
     private var transientPanels: [FloatingPanel] = []
     /// Shows nothing and plays no sound (debug self-test).
     var isMuted = false
+
+    init(settings: AppSettings) {
+        self.settings = settings
+    }
 
     func showRequest(
         senderName: String, sentAt: Date, expiresAt: Date,
@@ -16,20 +21,23 @@ final class PopupPresenter {
     ) {
         closeRequest()
         guard !isMuted else { return }
-        let panel = FloatingPanel(placement: .center) {
+        let panel = FloatingPanel(placement: .card(settings.popupPosition)) {
             RequestPopup(senderName: senderName, sentAt: sentAt, expiresAt: expiresAt, onAnswer: onAnswer)
+                .accentTheme(from: settings)
         }
         requestPanel = panel
         panel.present()
-        NSSound(named: "Glass")?.play()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak panel] in panel?.shake() }
+        settings.requestSound.play()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak panel, settings] in
+            panel?.shake(settings.shakeStyle)
+        }
     }
 
     /// Re-play the sound and shake the open request popup.
     func nag() {
         guard let requestPanel else { return }
-        NSSound(named: "Glass")?.play()
-        requestPanel.shake()
+        if settings.repeatRequestSound { settings.requestSound.play() }
+        requestPanel.shake(settings.shakeStyle)
     }
 
     func closeRequest() {
@@ -37,19 +45,20 @@ final class PopupPresenter {
         requestPanel = nil
     }
 
-    /// A centered card, e.g. your buddy's answer. Click to dismiss.
-    func showMessage(badge: Badge, title: String, subtitle: String?, sound: String? = nil, duration: TimeInterval = 8) {
+    /// A card in the same place as requests, e.g. your buddy's answer. Click to dismiss.
+    func showMessage(badge: Badge, title: String, subtitle: String?, sound: PopupSound = .none, duration: TimeInterval = 8) {
         guard !isMuted else { return }
         var panelRef: FloatingPanel?
-        let panel = FloatingPanel(placement: .center) {
+        let panel = FloatingPanel(placement: .card(settings.popupPosition)) {
             MessagePopup(badge: badge, title: title, subtitle: subtitle)
+                .accentTheme(from: settings)
                 .onTapGesture { [weak self] in
                     if let panelRef { self?.dismiss(panelRef) }
                 }
         }
         panelRef = panel
         show(panel, for: duration)
-        if let sound { NSSound(named: sound)?.play() }
+        if settings.playAnswerSounds { sound.play() }
     }
 
     /// A small notice in the lower third of the screen.
@@ -58,6 +67,7 @@ final class PopupPresenter {
         var panelRef: FloatingPanel?
         let panel = FloatingPanel(placement: .lowerThird) {
             ToastView(badge: badge, title: title, subtitle: subtitle)
+                .accentTheme(from: settings)
                 .onTapGesture { [weak self] in
                     if let panelRef { self?.dismiss(panelRef) }
                 }

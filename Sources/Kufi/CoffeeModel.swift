@@ -45,8 +45,11 @@ final class CoffeeModel {
     /// Coffees agreed on with "In 5 min" (in either direction), one per buddy. Both sides
     /// get a popup when it's time.
     private(set) var meetups: [Buddy.ID: Meetup] = [:]
-    /// Whole minutes until the next of these coffees, for the menu bar icon.
-    private(set) var countdownMinutes: Int?
+    /// Seconds until the next of these coffees, for the menu bar icon. Only updated when
+    /// the text there changes (see `CountdownFormat`).
+    private var countdownSeconds: Int?
+    /// The time left until the next of these coffees, as shown in the menu bar.
+    var countdownText: String? { countdownSeconds.map(settings.countdownFormat.text) }
     /// What "In 5 min" means; shorter in the self-test.
     @ObservationIgnored var meetupDelay = Meetup.delay
     /// Requests that expired on this Mac without an answer; shown as a badge in the menu bar.
@@ -78,7 +81,7 @@ final class CoffeeModel {
         let isTest: Bool
     }
 
-    @ObservationIgnored private let popups = PopupPresenter()
+    @ObservationIgnored private let popups: PopupPresenter
     /// The request popup currently on screen.
     @ObservationIgnored private var incoming: Incoming?
     /// Requests from other buddies that arrived while a popup was already open.
@@ -94,6 +97,7 @@ final class CoffeeModel {
 
     init(settings: AppSettings = AppSettings(), version: AppVersion? = AppVersion(Bundle.main.shortVersion)) {
         self.settings = settings
+        popups = PopupPresenter(settings: settings)
         self.version = version
         updates = UpdateChecker(current: version)
         settingsTab = settings.isFirstLaunch ? .buddies : .general
@@ -113,6 +117,7 @@ final class CoffeeModel {
             guard let self else { return }
             updates.setEnabled(settings.checkForUpdates)
         }
+        settings.onCountdownFormatChange = { [weak self] in self?.updateCountdown() }
 
         // Network connections don't survive sleep; reconnect right away on wake.
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -405,16 +410,17 @@ final class CoffeeModel {
         updateCountdown()
     }
 
-    /// Follows the next coffee, changing `countdownMinutes` once a minute.
+    /// Follows the next coffee, changing `countdownSeconds` once a minute or second.
     private func updateCountdown() {
         countdownTicker?.cancel()
         let next = meetups.values.min { $0.at < $1.at }
-        countdownMinutes = next?.minutesLeft(at: .now)
+        countdownSeconds = next?.secondsLeft(at: .now)
         guard let next else { return }
+        let format = settings.countdownFormat
         countdownTicker = Task { [weak self] in
-            while let minutes = next.minutesLeft(at: .now) {
-                self?.countdownMinutes = minutes
-                let nextChange = next.at.addingTimeInterval(-Double(minutes - 1) * 60)
+            while let seconds = next.secondsLeft(at: .now) {
+                self?.countdownSeconds = seconds
+                let nextChange = next.at.addingTimeInterval(-Double(format.nextChange(after: seconds)))
                 try? await Task.sleep(for: .seconds(nextChange.timeIntervalSinceNow))
                 guard !Task.isCancelled else { return }
             }
@@ -438,7 +444,7 @@ final class CoffeeModel {
         let name = settings.buddy(meetup.buddyID)?.displayName ?? Buddy.placeholderName
         popups.showMessage(badge: .coffee, title: "Time for coffee with \(name)",
                            subtitle: meetup.youAsked ? "\(name) should be on the way." : "\(name) is expecting you.",
-                           sound: "Hero", duration: 30)
+                           sound: .hero, duration: 30)
     }
 
     /// Calls off a coffee agreed on with "In 5 min", on both Macs.
@@ -545,7 +551,7 @@ final class CoffeeModel {
             let title = answer.title(name: buddy.displayName)
             log(.theyAnswered(answer), buddy)
             popups.showMessage(badge: answer.badge, title: title, subtitle: answer.subtitle,
-                               sound: answer.isPositive ? "Hero" : "Pop")
+                               sound: answer.isPositive ? .hero : .pop)
 
         case .cancel:
             if meetups[buddy.id]?.requestID == message.requestID {

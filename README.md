@@ -9,9 +9,10 @@ A tiny macOS menu bar app for asking your colleagues to grab a coffee. Messages 
 - Click ☕ in the menu bar and click **Ask** next to one of your coffee buddies. The panel shows a live "waiting" state per person with a countdown and your recent coffee activity.
 - On their Mac, a popup appears **in the center of the screen**, above everything (full-screen apps and all Spaces included), with a sound and a little shake. It doesn't steal keyboard focus, so nobody accidentally answers while typing.
 - They answer **Let's go**, **In 5 min** or **Not now**, and the answer pops up on your screen. If several people ask you at once, their popups come one after the other.
-- **In 5 min** starts a countdown on both Macs (minutes left next to the menu bar icon, details in the panel). When it ends, you both get a "time for coffee" popup. Either of you can **Call Off** the coffee before then.
+- **In 5 min** starts a countdown on both Macs (time left next to the menu bar icon, details in the panel). When it ends, you both get a "time for coffee" popup. Either of you can **Call Off** the coffee before then.
 - If nobody answers, the popup nags (sound + shake) every minute and gives up after 10 minutes. You get a "didn't see it" note, they get a missed-coffee counter in the menu bar.
 - **Snooze** (30 min / 1 h / 2 h / rest of today) for meetings and screen sharing. Requests are answered automatically with "do not disturb".
+- **Make it yours** under **Settings → Appearance**: accent color, menu bar icon, countdown style, and where popups appear, how they shake and what they sound like.
 
 Built with SwiftUI (`MenuBarExtra`, `Settings`, `@Observable`) and the macOS 26 design, including Liquid Glass popups.
 
@@ -46,7 +47,7 @@ On first launch Kufi opens its settings on the **Coffee Buddies** tab.
 
 1. Everyone has their own **Kufi link**. Click **Copy** and send yours to a colleague (via Mattermost, ironically), or ask for theirs.
 2. Paste their link under **Add a coffee buddy** and click **Add**. That's it: they're on your list right away, and their Kufi adds you too ("Sandro added you"). If their Mac is offline, it happens as soon as it's back.
-3. Under **General**, click **Show** next to "Test popup" to see what it looks like, and turn on **Launch at login**.
+3. Turn on **Launch at login** under **General**, and click **Show** next to "Test popup" under **Appearance** to see what a request looks like.
 
 The **Coffee Buddies** tab lists everyone, with your last coffee together. **History** shows everything that happened with that person, by day (also from the menu bar panel: right-click a buddy and choose **Show History…**). The history stays across restarts. The panel's **Recent** list shows the latest five events; change how many (or hide it) under **General → Menu bar**. **Remove** takes you off each other's lists; you can add each other again any time.
 
@@ -106,6 +107,7 @@ docker stop kufi-ntfy
 - `Sources/Kufi/CoffeeModel.swift`: the app logic (buddies, asking, answering, timeouts, "In 5 min" countdowns, snooze)
 - `Sources/Kufi/UpdateChecker.swift`: asks GitHub for the latest release; parsing and when to check are in `KufiCore/UpdateCheck.swift`
 - `Sources/Kufi/HomebrewUpdater.swift`: the **Update** button, running `brew` (see `KufiCore/Homebrew.swift`)
+- `Sources/Kufi/Customization.swift`: the choices under **Settings → Appearance** (accent colors, icons, popup position, shake, sounds); the countdown formats are in `KufiCore/CountdownFormat.swift`
 - `Sources/Kufi/Views`: SwiftUI views (menu bar panel, popups, settings, theme)
 - `Sources/Kufi/FloatingPanel.swift`: the one AppKit piece; SwiftUI can't create a window that floats over full-screen apps without stealing focus
 - `scripts/build-app.sh`: universal (Apple silicon + Intel) `.app` bundle, ad-hoc signed; `Kufi Dev.app` by default, `Kufi.app` and its zip with `--release`

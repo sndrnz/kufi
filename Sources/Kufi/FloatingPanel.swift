@@ -10,9 +10,14 @@ import SwiftUI
 /// with the window being sized and positioned.
 final class FloatingPanel: NSPanel {
     enum Placement {
-        case center
+        /// Requests and answers, where the user wants them.
+        case card(PopupPosition)
+        /// Short notices.
         case lowerThird
     }
+
+    /// Between a card and the edge of the screen.
+    private static let edgeGap: CGFloat = 16
 
     private static let hiddenScale: CGFloat = 0.85
 
@@ -20,7 +25,7 @@ final class FloatingPanel: NSPanel {
     private let container = NSView()
     private var isDismissing = false
 
-    init<Content: View>(placement: Placement = .center, @ViewBuilder content: () -> Content) {
+    init<Content: View>(placement: Placement, @ViewBuilder content: () -> Content) {
         self.placement = placement
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
@@ -61,20 +66,17 @@ final class FloatingPanel: NSPanel {
             ?? NSScreen.main
             ?? NSScreen.screens.first
         if let visible = screen?.visibleFrame {
-            let x = visible.midX - frame.width / 2
-            let y = switch placement {
-            case .center: visible.midY - frame.height / 2
-            case .lowerThird: visible.minY + visible.height * 0.22
-            }
-            setFrameOrigin(NSPoint(x: x.rounded(), y: y.rounded()))
+            setFrameOrigin(origin(in: visible))
         }
 
         container.layoutSubtreeIfNeeded()
         alphaValue = 0
         orderFrontRegardless()
 
-        let spring = CASpringAnimation(perceptualDuration: 0.45, bounce: 0.3)
-        animateScale(from: Self.hiddenScale, to: 1, with: spring)
+        if !Self.reduceMotion {
+            let spring = CASpringAnimation(perceptualDuration: 0.45, bounce: 0.3)
+            animateScale(from: Self.hiddenScale, to: 1, with: spring)
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.2
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -82,14 +84,35 @@ final class FloatingPanel: NSPanel {
         }
     }
 
+    private func origin(in visible: NSRect) -> NSPoint {
+        let centerX = visible.midX - frame.width / 2
+        // The window is larger than the card it shows, to make room for the shadow.
+        let inset = Self.edgeGap - PopupMetrics.shadowMargin
+        let topY = visible.maxY - frame.height - inset
+        let origin = switch placement {
+        case .card(.center): NSPoint(x: centerX, y: visible.midY - frame.height / 2)
+        case .card(.top): NSPoint(x: centerX, y: topY)
+        case .card(.topRight): NSPoint(x: visible.maxX - frame.width - inset, y: topY)
+        case .lowerThird: NSPoint(x: centerX, y: visible.minY + visible.height * 0.22)
+        }
+        return NSPoint(x: origin.x.rounded(), y: origin.y.rounded())
+    }
+
+    /// System Settings → Accessibility → Motion.
+    private static var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
     func dismiss() {
         guard !isDismissing, isVisible else { return }
         isDismissing = true
 
-        let shrink = CABasicAnimation()
-        shrink.duration = 0.2
-        shrink.timingFunction = CAMediaTimingFunction(name: .easeIn)
-        animateScale(from: 1, to: Self.hiddenScale, with: shrink)
+        if !Self.reduceMotion {
+            let shrink = CABasicAnimation()
+            shrink.duration = 0.2
+            shrink.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            animateScale(from: 1, to: Self.hiddenScale, with: shrink)
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.2
             context.timingFunction = CAMediaTimingFunction(name: .easeIn)
@@ -124,22 +147,35 @@ final class FloatingPanel: NSPanel {
     }
 
     /// The classic "wrong password" wiggle, to catch the eye.
-    func shake() {
-        guard !isDismissing else { return }
+    func shake(_ style: ShakeStyle) {
+        guard !isDismissing, let motion = style.motion else { return }
+        if Self.reduceMotion {
+            pulse()
+            return
+        }
         let origin = frame.origin
         let path = CGMutablePath()
         path.move(to: origin)
-        for _ in 0..<4 {
-            path.addLine(to: CGPoint(x: origin.x - 14, y: origin.y))
-            path.addLine(to: CGPoint(x: origin.x + 14, y: origin.y))
+        for swing in 0..<motion.swings {
+            let y = origin.y + (swing.isMultiple(of: 2) ? motion.bounce : -motion.bounce)
+            path.addLine(to: CGPoint(x: origin.x - motion.distance, y: y))
+            path.addLine(to: CGPoint(x: origin.x + motion.distance, y: y))
         }
         path.addLine(to: origin)
 
         let animation = CAKeyframeAnimation()
         animation.path = path
-        animation.duration = 0.5
+        animation.duration = motion.duration
         animations = ["frameOrigin": animation]
         animator().setFrameOrigin(origin)
+    }
+
+    /// Instead of the shake with Reduce Motion: fades a little and comes back.
+    private func pulse() {
+        let animation = CAKeyframeAnimation(keyPath: "opacity")
+        animation.values = [1, 0.45, 1]
+        animation.duration = 0.8
+        container.layer?.add(animation, forKey: "pulse")
     }
 }
 

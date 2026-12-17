@@ -1,15 +1,21 @@
 import KufiCore
 import SwiftUI
 
-/// Shared look for the centered popups: a glass card with a badge on top.
+enum PopupMetrics {
+    /// Transparent margin around a card so its shadow isn't clipped by the window.
+    static let shadowMargin: CGFloat = 40
+}
+
+/// Shared look for requests and answers: a glass card with a badge on top.
 struct PopupCard<Content: View>: View {
     let badge: Badge
     var animateBadge = false
     @ViewBuilder var content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 16) {
-            BadgeView(badge: badge, animate: animateBadge)
+            BadgeView(badge: badge, animate: animateBadge && !reduceMotion)
             content
         }
         .padding(.horizontal, 28)
@@ -18,8 +24,7 @@ struct PopupCard<Content: View>: View {
         .frame(width: 400)
         .cardBackground(cornerRadius: 30)
         .shadow(color: .black.opacity(0.22), radius: 28, y: 12)
-        // Transparent margin so the shadow isn't clipped by the window.
-        .padding(40)
+        .padding(PopupMetrics.shadowMargin)
     }
 }
 
@@ -99,7 +104,7 @@ struct CountdownBar: View {
                     .fill(Color.primary.opacity(0.08))
                     .overlay(alignment: .leading) {
                         Capsule()
-                            .fill(LinearGradient.coffee)
+                            .fill(.accentGradient)
                             .frame(width: geometry.size.width * fraction)
                             .animation(.linear(duration: 1), value: fraction)
                     }
