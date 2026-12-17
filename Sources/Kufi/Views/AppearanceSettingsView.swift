@@ -69,6 +69,14 @@ struct AppearanceSettingsPane: View {
                     .fixedSize()
                 }
                 SettingsDivider()
+                SettingsRow("Screen") {
+                    Picker("Screen", selection: $settings.popupScreen) {
+                        ForEach(PopupScreen.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                SettingsDivider()
                 SettingsRow("Shake") {
                     Picker("Shake", selection: $settings.shakeStyle) {
                         ForEach(ShakeStyle.allCases, id: \.self) { Text($0.name).tag($0) }
@@ -116,6 +124,15 @@ private extension CountdownFormat {
         case .hybrid: "4m, then 40s"
         case .minutes: "4m"
         case .seconds: "04:40"
+        }
+    }
+}
+
+private extension PopupScreen {
+    var name: String {
+        switch self {
+        case .pointer: "With the pointer"
+        case .main: "Main display"
         }
     }
 }

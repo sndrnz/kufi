@@ -17,6 +17,11 @@ final class AppSettings {
         static let clientID = "clientID"
         static let lastEventTime = "lastEventTime"
         static let snoozedUntil = "snoozedUntil"
+        static let quietHoursEnabled = "quietHoursEnabled"
+        static let availableFrom = "availableFrom"
+        static let availableTo = "availableTo"
+        static let availableDays = "availableDays"
+        static let resumedUntil = "resumedUntil"
         static let handledRequests = "handledRequests"
         static let history = "history"
         static let recentCount = "recentCount"
@@ -28,6 +33,7 @@ final class AppSettings {
         static let countdownSymbol = "countdownSymbol"
         static let countdownFormat = "countdownFormat"
         static let popupPosition = "popupPosition"
+        static let popupScreen = "popupScreen"
         static let shakeStyle = "shakeStyle"
         static let requestSound = "requestSound"
         static let repeatRequestSound = "repeatRequestSound"
@@ -50,9 +56,49 @@ final class AppSettings {
         }
     }
 
+    // MARK: Snooze and quiet hours
+
+    /// Snoozed by hand.
     var snoozedUntil: Date? {
-        didSet { defaults.set(snoozedUntil, forKey: Key.snoozedUntil) }
+        didSet {
+            defaults.set(snoozedUntil, forKey: Key.snoozedUntil)
+            onSnoozeChange?()
+        }
     }
+
+    var quietHoursEnabled: Bool {
+        didSet {
+            defaults.set(quietHoursEnabled, forKey: Key.quietHoursEnabled)
+            // Resuming was about the quiet period as it was then.
+            resumedUntil = nil
+        }
+    }
+
+    var quietHours: QuietHours {
+        didSet {
+            guard quietHours != oldValue else { return }
+            defaults.set(quietHours.availableFrom, forKey: Key.availableFrom)
+            defaults.set(quietHours.availableTo, forKey: Key.availableTo)
+            defaults.set(quietHours.availableDays.sorted(), forKey: Key.availableDays)
+            resumedUntil = nil
+        }
+    }
+
+    /// Set by "Resume" during quiet hours, until that quiet period ends.
+    var resumedUntil: Date? {
+        didSet {
+            defaults.set(resumedUntil, forKey: Key.resumedUntil)
+            onSnoozeChange?()
+        }
+    }
+
+    /// Everything above in one, to find out whether it's quiet.
+    var snoozeSchedule: SnoozeSchedule {
+        SnoozeSchedule(snoozedUntil: snoozedUntil, quietHours: quietHoursEnabled ? quietHours : nil,
+                       resumedUntil: resumedUntil)
+    }
+
+    // MARK: -
 
     /// How many events the menu bar panel shows under "Recent"; 0 hides the list.
     var recentCount: Int {
@@ -95,6 +141,10 @@ final class AppSettings {
 
     var popupPosition: PopupPosition {
         didSet { defaults.set(popupPosition.rawValue, forKey: Key.popupPosition) }
+    }
+
+    var popupScreen: PopupScreen {
+        didSet { defaults.set(popupScreen.rawValue, forKey: Key.popupScreen) }
     }
 
     var shakeStyle: ShakeStyle {
@@ -141,6 +191,8 @@ final class AppSettings {
     @ObservationIgnored var onNameChange: (() -> Void)?
     @ObservationIgnored var onCheckForUpdatesChange: (() -> Void)?
     @ObservationIgnored var onCountdownFormatChange: (() -> Void)?
+    /// Called after a change to anything in `snoozeSchedule`.
+    @ObservationIgnored var onSnoozeChange: (() -> Void)?
 
     /// The newest version whose release notes were shown (or that was freshly installed).
     /// Missing for installs from before What's New, which counts as nothing seen yet.
@@ -187,6 +239,16 @@ final class AppSettings {
             ?? NSFullUserName().split(separator: " ").first.map(String.init)
             ?? ""
         snoozedUntil = defaults.object(forKey: Key.snoozedUntil) as? Date
+        quietHoursEnabled = defaults.bool(forKey: Key.quietHoursEnabled)
+        quietHours = if let from = defaults.object(forKey: Key.availableFrom) as? Int,
+                        let to = defaults.object(forKey: Key.availableTo) as? Int,
+                        let days = defaults.object(forKey: Key.availableDays) as? [Int],
+                        let stored = QuietHours(validFrom: from, to: to, days: days) {
+            stored
+        } else {
+            .standard
+        }
+        resumedUntil = defaults.object(forKey: Key.resumedUntil) as? Date
         history = defaults.data(forKey: Key.history).flatMap(CoffeeHistory.decode) ?? CoffeeHistory()
         recentCount = (defaults.object(forKey: Key.recentCount) as? Int)
             .flatMap { Self.recentCountOptions.contains($0) ? $0 : nil }
@@ -198,6 +260,7 @@ final class AppSettings {
         countdownSymbol = choice(Key.countdownSymbol, default: .timer)
         countdownFormat = choice(Key.countdownFormat, default: .hybrid)
         popupPosition = choice(Key.popupPosition, default: .center)
+        popupScreen = choice(Key.popupScreen, default: .pointer)
         shakeStyle = choice(Key.shakeStyle, default: .normal)
         requestSound = choice(Key.requestSound, default: .glass)
         repeatRequestSound = defaults.object(forKey: Key.repeatRequestSound) as? Bool ?? true
@@ -219,11 +282,6 @@ final class AppSettings {
     var displayName: String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Your coffee buddy" : trimmed
-    }
-
-    var isSnoozed: Bool {
-        guard let snoozedUntil else { return false }
-        return snoozedUntil > .now
     }
 
     /// Where others send "add me" messages.

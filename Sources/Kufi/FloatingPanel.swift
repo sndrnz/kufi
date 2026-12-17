@@ -1,4 +1,5 @@
 import AppKit
+import KufiCore
 import QuartzCore
 import SwiftUI
 
@@ -22,11 +23,13 @@ final class FloatingPanel: NSPanel {
     private static let hiddenScale: CGFloat = 0.85
 
     private let placement: Placement
+    private let screenChoice: PopupScreen
     private let container = NSView()
     private var isDismissing = false
 
-    init<Content: View>(placement: Placement, @ViewBuilder content: () -> Content) {
+    init<Content: View>(placement: Placement, on screen: PopupScreen, @ViewBuilder content: () -> Content) {
         self.placement = placement
+        screenChoice = screen
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -61,12 +64,9 @@ final class FloatingPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     func present() {
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
-            ?? NSScreen.main
-            ?? NSScreen.screens.first
-        if let visible = screen?.visibleFrame {
-            setFrameOrigin(origin(in: visible))
+        let screens = NSScreen.screens
+        if let index = screenChoice.index(in: screens.map(\.frame), pointer: NSEvent.mouseLocation) {
+            setFrameOrigin(origin(in: screens[index].visibleFrame))
         }
 
         container.layoutSubtreeIfNeeded()

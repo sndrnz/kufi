@@ -81,8 +81,8 @@ struct MenuBarPanel: View {
                 }
             }
 
-            if model.settings.isSnoozed, let until = model.settings.snoozedUntil {
-                SnoozeBanner(until: until) { model.resume() }
+            if let silence = model.silence {
+                SnoozeBanner(silence: silence) { model.resume() }
             }
 
             // One hint at a time; after updating, the What's New one comes next.
@@ -109,6 +109,7 @@ struct MenuBarPanel: View {
         .animation(.snappy, value: model.pending)
         .animation(.snappy, value: model.meetups)
         .animation(.snappy, value: buddies)
+        .animation(.snappy, value: model.silence)
         .animation(.snappy, value: model.unseenReleaseNotes)
         .animation(.snappy, value: model.updateHint?.version)
         .onAppear { model.markMissedSeen() }
@@ -141,8 +142,12 @@ struct MenuBarPanel: View {
 
     private var footer: some View {
         HStack(spacing: 2) {
-            if !model.settings.isSnoozed {
+            if model.silence == nil {
                 Menu {
+                    if model.isQuietPeriodSkipped {
+                        Button("Back to Quiet Hours") { model.returnToQuietHours() }
+                        Divider()
+                    }
                     Button("30 Minutes") { model.snooze(for: 30 * 60) }
                     Button("1 Hour") { model.snooze(for: 60 * 60) }
                     Button("2 Hours") { model.snooze(for: 2 * 60 * 60) }
@@ -324,7 +329,7 @@ private struct BuddyPanelRow: View {
 }
 
 private struct SnoozeBanner: View {
-    let until: Date
+    let silence: SnoozeSchedule.Silence
     let onResume: () -> Void
 
     var body: some View {
@@ -332,9 +337,9 @@ private struct SnoozeBanner: View {
             Image(systemName: "moon.zzz.fill")
                 .foregroundStyle(.indigo)
             VStack(alignment: .leading, spacing: 0) {
-                Text("Snoozed until \(until.formatted(date: .omitted, time: .shortened))")
+                Text(title)
                     .font(.subheadline.weight(.semibold))
-                Text("Coffee requests are declined")
+                Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -342,9 +347,24 @@ private struct SnoozeBanner: View {
             Button("Resume", action: onResume)
                 .buttonStyle(CapsuleButtonStyle(tint: .indigo))
                 .fixedSize()
+                .help(silence.reason == .quietHours
+                    ? "Get coffee requests until the next quiet hours start"
+                    : "Get coffee requests again")
         }
         .padding(10)
         .background(Color.indigo.opacity(0.12), in: .rect(cornerRadius: 12, style: .continuous))
+    }
+
+    private var title: String {
+        switch silence.reason {
+        case .snooze: "Snoozed until \(silence.until.untilStamp)"
+        case .quietHours: "Quiet hours until \(silence.until.untilStamp)"
+        }
+    }
+
+    private var subtitle: String {
+        if let end = silence.thenQuietUntil { return "Then quiet hours until \(end.untilStamp)" }
+        return "Coffee requests are declined"
     }
 }
 
@@ -377,6 +397,13 @@ private struct ActivityList: View {
 }
 
 extension Date {
+    /// "8:00" within a day, "Mon 8:00" after that.
+    var untilStamp: String {
+        let time = formatted(date: .omitted, time: .shortened)
+        guard timeIntervalSinceNow > 24 * 3600 else { return time }
+        return "\(formatted(.dateTime.weekday(.abbreviated))) \(time)"
+    }
+
     /// "14:05" today, "Yesterday", "Mon" within the last week, "12 Dec" before that.
     var activityStamp: String {
         let calendar = Calendar.current
