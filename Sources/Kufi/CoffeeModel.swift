@@ -63,6 +63,9 @@ final class CoffeeModel {
     private(set) var unseenMissed = 0
     /// The selected settings tab, so other places can open the settings on a specific tab.
     var settingsTab: SettingsTab
+    /// Goes up whenever something outside of SwiftUI wants the settings window open, as only
+    /// SwiftUI can open it (see `KufiApp`).
+    private(set) var settingsRequests = 0
     /// The buddy whose history is open in the settings.
     var historyBuddyID: Buddy.ID?
     /// The running version, or `nil` for a development build.
@@ -102,6 +105,8 @@ final class CoffeeModel {
     /// How many "time for coffee" popups were shown (for the self-test).
     @ObservationIgnored private var meetupsShown = 0
     @ObservationIgnored private var nameChangeHello: Task<Void, Never>?
+
+    func requestSettings() { settingsRequests += 1 }
 
     init(settings: AppSettings = AppSettings(), version: AppVersion? = AppVersion(Bundle.main.shortVersion)) {
         self.settings = settings

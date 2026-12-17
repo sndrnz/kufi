@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct KufiApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @Environment(\.openSettings) private var openSettings
 
     init() {
         #if DEBUG
@@ -33,6 +34,10 @@ struct KufiApp: App {
         .restorationBehavior(.disabled)
         // Open the settings on first launch so you can add your first coffee buddy.
         .defaultLaunchBehavior(model.settings.isFirstLaunch ? .presented : .suppressed)
+        .onChange(of: model.settingsRequests) {
+            NSApp.activate()
+            openSettings()
+        }
     }
 }
 
@@ -42,6 +47,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.start()
+    }
+
+    /// Launching Kufi again while it's running (Finder, Spotlight, Raycast…) opens the
+    /// settings, as a menu bar app has no other window to show. The first launch, including
+    /// the one at login, doesn't come through here.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        model.requestSettings()
+        return false
     }
 
     /// `open kufi://coffee?to=Name` asks someone for coffee (handy for Raycast/Alfred/Shortcuts
